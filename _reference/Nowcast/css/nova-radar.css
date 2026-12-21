@@ -1,0 +1,545 @@
+/**
+ * css/nova-radar.css
+ * Styles for IMD NOVA Thunderstorm and Rain Tracking
+ * Clean White / Professional Meteorological Theme matching https://nova.imd.gov.in/nova/tracking/
+ */
+
+/* ── Station Center Pin: PATNA ── */
+.nova-station-pin {
+  background: transparent;
+  border: none;
+}
+
+.nova-pin-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #ffffff;
+  border: 1.5px solid #0284c7;
+  border-radius: 12px;
+  padding: 2px 7px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  transform: translateY(-50%);
+}
+
+.nova-pin-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 6px #ef4444;
+}
+
+.nova-pin-text {
+  font-size: 11px;
+  font-weight: 800;
+  color: #0369a1;
+  letter-spacing: 0.5px;
+}
+
+/* ── Range Rings KM Labels ── */
+.nova-ring-km-tag {
+  background: transparent;
+  border: none;
+}
+
+.nova-ring-km-tag span {
+  display: inline-block;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid #38bdf8;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #0284c7;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+  white-space: nowrap;
+}
+
+/* ── Red Perimeter MAX 250 km Tag ── */
+.nova-ring-max-tag {
+  background: transparent;
+  border: none;
+}
+
+.nova-ring-max-tag span {
+  display: inline-block;
+  background: #ffffff;
+  border: 1.5px solid #ef4444;
+  border-radius: 4px;
+  padding: 1px 7px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #dc2626;
+  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.25);
+  white-space: nowrap;
+}
+
+/* ── Rain Rate Badge Marker (e.g. "0.2 mm/h", "0.4 mm/h") ── */
+.nova-rain-badge-marker {
+  background: transparent;
+  border: none;
+}
+
+.nova-rain-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1.5px solid #0284c7;
+  border-radius: 10px;
+  padding: 2px 6px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.nova-rain-badge:hover {
+  transform: scale(1.15);
+  background: #ffffff;
+}
+
+.nova-rb-rate {
+  font-size: 10px;
+  font-weight: 800;
+  color: #0369a1;
+  white-space: nowrap;
+}
+
+/* ── TITAN Storm Pin ── */
+.nova-titan-pin {
+  background: transparent;
+  border: none;
+}
+
+.nova-titan-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: #ffffff;
+  border: 1.5px solid #eab308;
+  border-radius: 6px;
+  padding: 1px 5px;
+  font-size: 9px;
+  font-weight: 800;
+  color: #a16207;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+}
+
+.nova-titan-marker i {
+  color: #ca8a04;
+  font-size: 9px;
+}
+
+/* ── Floating NOVA Map Layers Dock Panel (matching user screenshot) ── */
+.nova-dock-panel {
+  position: fixed;
+  top: 96px;
+  right: 16px;
+  width: 320px;
+  max-height: calc(100vh - 110px);
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2), 0 0 1px rgba(0, 0, 0, 0.1);
+  z-index: 1250;
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  color: #1e293b;
+  font-family: inherit;
+  animation: novaDockSlide 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nova-dock-panel.open {
+  display: flex;
+}
+
+@keyframes novaDockSlide {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.nova-dock-header {
+  padding: 12px 14px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nova-dock-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.nova-dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nova-dock-btn {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #64748b;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.nova-dock-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.nova-dock-close:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #dc2626;
+}
+
+.nova-dock-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Status Pill */
+.nova-status-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #166534;
+}
+
+.nova-pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+  animation: novaBlink 1.4s infinite;
+}
+
+@keyframes novaBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* Section Title */
+.nova-section-title {
+  font-size: 10px;
+  font-weight: 800;
+  color: #64748b;
+  letter-spacing: 0.6px;
+}
+
+/* Basemap Row */
+.nova-basemap-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.nova-bm-btn {
+  padding: 6px 4px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: center;
+}
+
+.nova-bm-btn:hover {
+  background: #e2e8f0;
+}
+
+.nova-bm-btn.active {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+
+/* Layer Toggles */
+.nova-layer-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nova-toggle-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 9px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-size: 11px;
+}
+
+.nova-toggle-item:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.nova-ti-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #334155;
+}
+
+.nova-toggle-item input[type="checkbox"] {
+  accent-color: #0284c7;
+  cursor: pointer;
+  width: 15px;
+  height: 15px;
+}
+
+/* Timeline Box */
+.nova-timeline-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.nova-tl-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #64748b;
+  margin-bottom: 5px;
+}
+
+.nova-slider {
+  width: 100%;
+  accent-color: #0284c7;
+  cursor: pointer;
+}
+
+/* Opacity Row */
+.nova-opacity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  padding: 4px 0;
+}
+
+.nova-opacity-row .nova-slider {
+  width: 120px;
+}
+
+/* Legend */
+.nova-legend-wrap {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.nova-leg-title {
+  font-size: 9px;
+  font-weight: 800;
+  color: #64748b;
+}
+
+.nova-leg-gradient {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, #b9f3ff, #3db7ff, #20b86b, #ffd43b, #ff7a00, #b00020);
+}
+
+.nova-leg-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8.5px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+/* Popup */
+.nova-popup {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #0f172a;
+}
+
+.nova-pop-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #0284c7;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 3px;
+}
+
+.nova-pop-row {
+  margin-bottom: 2px;
+}
+
+/* ── Radar Hub Launch Card (maps.html) ── */
+.nova-launch-card {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.18) 0%, rgba(14, 165, 233, 0.08) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  cursor: pointer;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  position: relative;
+  overflow: hidden;
+}
+
+.nova-launch-card:hover {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.28) 0%, rgba(14, 165, 233, 0.14) 100%);
+  border-color: #38bdf8;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(56, 189, 248, 0.2);
+}
+
+.nova-launch-card.active {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.35) 0%, rgba(16, 185, 129, 0.15) 100%);
+  border-color: #10b981;
+  box-shadow: 0 0 16px rgba(16, 185, 129, 0.3);
+}
+
+.nlc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.nlc-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: #38bdf8;
+  text-transform: uppercase;
+}
+
+.nlc-live-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+  font-weight: 800;
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  padding: 1px 6px;
+  border-radius: 10px;
+}
+
+.nlc-pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981;
+  animation: nlcBlink 1.4s infinite ease-in-out;
+}
+
+@keyframes nlcBlink {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.3; transform: scale(0.8); }
+}
+
+.nlc-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.nlc-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.2);
+  color: #38bdf8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.nova-launch-card.active .nlc-icon {
+  background: rgba(16, 185, 129, 0.2);
+  color: #10b981;
+}
+
+.nlc-text {
+  flex: 1;
+}
+
+.nlc-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.2;
+}
+
+.nlc-desc {
+  font-size: 9.5px;
+  color: #94a3b8;
+  line-height: 1.3;
+  margin-top: 2px;
+}
+
+.nlc-toggle-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  flex-shrink: 0;
+  transition: all 0.2s;
+}
+
+.nova-launch-card.active .nlc-toggle-btn {
+  background: #10b981;
+  border-color: #10b981;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.6);
+}
+

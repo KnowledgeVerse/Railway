@@ -1,0 +1,14 @@
+git status
+
+git add .
+
+git commit -m "Added new features and updated readme"
+
+git push origin main
+
+
+
+Local Run command
+
+
+php -S localhost:8000

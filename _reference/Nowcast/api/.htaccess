@@ -1,0 +1,26 @@
+# API directory .htaccess — Hostinger LiteSpeed Compatible
+# NOTE: DO NOT add "AddHandler php-script .php" or "Options +ExecCGI"
+# Those lines cause 405 Method Not Allowed on Hostinger's LiteSpeed server!
+
+# Allow POST, GET, OPTIONS methods explicitly
+<LimitExcept GET POST OPTIONS>
+    Order Allow,Deny
+    Deny from all
+</LimitExcept>
+
+# Block direct browser access to db_config.php
+<Files "db_config.php">
+    Order Allow,Deny
+    Deny from all
+</Files>
+
+# Allow all other PHP files to execute normally
+<Files "*.php">
+    Order Allow,Deny
+    Allow from all
+</Files>
+
+# Suppress PHP errors in output (prevents JSON corruption)
+php_flag display_errors Off
+php_flag log_errors On
+php_value error_log /dev/null
