@@ -1,147 +1,498 @@
+import {
+  BASE_LAYERS,
+  DEFAULT_MAP_VIEW,
+  OVERLAY_TILE_URLS,
+  SAMPLE_CORRIDOR_TRAINS,
+  TRAIN_CATEGORIES,
+  getCategoryMeta,
+} from './config/mapConfig.js';
+import {
+  renderBoundaryDecorations,
+  setGeoJsonLayerVisible,
+} from './modules/geoJsonManager.js';
+import {
+  getOverlayState,
+  renderGeoJsonQuickBar,
+  renderMapCustomizationPanel,
+} from './modules/mapCustomization.js';
+import { buildChevronSvg, renderMapDetailsLegend } from './modules/radarLegend.js';
+import { buildSolarTerminatorGeoJSON } from './modules/solarTerminator.js';
+import { renderTrainInspector } from './modules/trainInspector.js';
 import { getLocalTodayISO } from './utils/date.js';
 import { escapeHtml } from './utils/dom.js';
 
 const THREE_CDN_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 
-const TILE_LAYERS = {
-  dark: {
-    label: 'Dark Radar',
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attr: '&copy; OpenStreetMap &copy; CARTO',
-  },
-  satellite: {
-    label: 'Satellite',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    attr: '&copy; Esri',
-  },
-  street: {
-    label: 'Street Map',
-    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attr: '&copy; OpenStreetMap',
-  },
-};
-
-const DEFAULT_CORRIDOR_TRAINS = [
-  { trainNo: '12393', name: 'Sampoorna Kranti Exp', lat: 25.595, lng: 85.11, delay: 0 },
-  { trainNo: '12303', name: 'Poorva Express', lat: 25.585, lng: 85.02, delay: 14 },
-  { trainNo: '12273', name: 'Howrah - New Delhi Duronto', lat: 25.605, lng: 85.18, delay: 42 },
-  { trainNo: '12951', name: 'Mumbai Tejas Rajdhani', lat: 22.307, lng: 73.181, delay: 0 },
-];
-
 let map = null;
-let tileLayer = null;
+let baseLayerInstance = null;
+let topLabelsLayer = null;
+let hillshadeLayer = null;
+let graticuleGroup = null;
+let terminatorLayer = null;
+let radarRingsGroup = null;
+let trainMarkersGroup = null;
 let routeLayer = null;
-let selectedMarker = null;
-let corridorLayer = null;
-let activeLayerKey = 'dark';
+let stationLabelsGroup = null;
+
+let activeBaseKey = 'dark';
+let solidBgColor = '#071426';
+let visibleCategories = new Set(TRAIN_CATEGORIES.map((c) => c.key));
+let corridorTrains = [...SAMPLE_CORRIDOR_TRAINS];
+let selectedTrainData = null;
+let selectedTrainNo = null;
+let autoFollow = false;
+let uiHidden = false;
 let is3DActive = false;
 let cameraMode = 'chase';
 let cleanup3D = null;
-let currentRadar = null;
+let toastTimer = null;
+
+function showToast(msg, rootDoc = document, persist = false) {
+  const el = rootDoc.getElementById('radar-toast');
+  if (!el) return;
+  clearTimeout(toastTimer);
+  el.textContent = msg;
+  el.style.display = 'block';
+  if (!persist) {
+    toastTimer = setTimeout(() => {
+      el.style.display = 'none';
+    }, 2600);
+  }
+}
+
+function createMapPanes(m) {
+  const panes = [
+    ['hillshadePane', 250, 'none'],
+    ['geoJsonPane', 350, 'auto'],
+    ['maskPane', 390, 'none'],
+    ['railwaysPane', 420, 'auto'],
+    ['stateGlowPane', 475, 'none'],
+    ['stateBorderPane', 480, 'none'],
+    ['routePane', 495, 'none'],
+    ['terminatorPane', 510, 'none'],
+    ['radarRingsPane', 515, 'none'],
+    ['graticulePane', 520, 'none'],
+    ['labelsPane', 550, 'none'],
+    ['trainsPane', 620, 'auto'],
+  ];
+  for (const [name, z, pe] of panes) {
+    if (!m.getPane(name)) {
+      m.createPane(name);
+    }
+    const p = m.getPane(name);
+    p.style.zIndex = String(z);
+    p.style.pointerEvents = pe;
+  }
+}
+
+function applyBaseLayer(key) {
+  const L = typeof window !== 'undefined' ? window.L : null;
+  if (!L || !map) return;
+  const spec = BASE_LAYERS.find((b) => b.key === key) ?? BASE_LAYERS[5];
+  activeBaseKey = spec.key;
+
+  if (baseLayerInstance) {
+    map.removeLayer(baseLayerInstance);
+    baseLayerInstance = null;
+  }
+
+  const mapEl = map.getContainer?.();
+  if (spec.type === 'solid') {
+    if (mapEl) mapEl.style.background = solidBgColor;
+    baseLayerInstance = L.layerGroup().addTo(map);
+  } else if (spec.type === 'group') {
+    if (mapEl) mapEl.style.background = '#071426';
+    baseLayerInstance = L.layerGroup(
+      spec.urls.map((u) =>
+        L.tileLayer(u, { attribution: spec.attribution, maxZoom: spec.maxZoom })
+      )
+    ).addTo(map);
+  } else {
+    if (mapEl) mapEl.style.background = '#071426';
+    baseLayerInstance = L.tileLayer(spec.url, {
+      attribution: spec.attribution,
+      maxZoom: spec.maxZoom,
+      ...(spec.subdomains ? { subdomains: spec.subdomains } : {}),
+    }).addTo(map);
+  }
+
+  syncOverlays(getOverlayState());
+}
+
+function renderGraticule(ov) {
+  const L = typeof window !== 'undefined' ? window.L : null;
+  if (!L || !graticuleGroup) return;
+  graticuleGroup.clearLayers();
+  if (!ov.graticule) return;
+
+  const step = Number(ov.graticuleStep) || 2.0;
+  for (let lat = 6; lat <= 38; lat = Math.round((lat + step) * 10) / 10) {
+    L.polyline(
+      [
+        [lat, 66],
+        [lat, 98],
+      ],
+      {
+        pane: 'graticulePane',
+        color: '#64748b',
+        weight: 0.7,
+        dashArray: '3, 5',
+        opacity: 0.5,
+        interactive: false,
+      }
+    ).addTo(graticuleGroup);
+  }
+  for (let lon = 66; lon <= 98; lon = Math.round((lon + step) * 10) / 10) {
+    L.polyline(
+      [
+        [6, lon],
+        [38, lon],
+      ],
+      {
+        pane: 'graticulePane',
+        color: '#64748b',
+        weight: 0.7,
+        dashArray: '3, 5',
+        opacity: 0.5,
+        interactive: false,
+      }
+    ).addTo(graticuleGroup);
+  }
+}
+
+function renderRadarRings(ov) {
+  const L = typeof window !== 'undefined' ? window.L : null;
+  if (!L || !radarRingsGroup) return;
+  radarRingsGroup.clearLayers();
+  if (!ov.radarRings) return;
+
+  const center =
+    selectedTrainData?.live?.lat && selectedTrainData?.live?.lng
+      ? [selectedTrainData.live.lat, selectedTrainData.live.lng]
+      : [25.588, 85.088]; // DWR Patna default
+
+  for (const km of [50, 100, 150, 200, 250]) {
+    L.circle(center, {
+      pane: 'radarRingsPane',
+      radius: km * 1000,
+      color: '#00e5ff',
+      weight: 1,
+      dashArray: '4, 6',
+      fill: false,
+      opacity: 0.6,
+      interactive: false,
+    }).addTo(radarRingsGroup);
+  }
+}
+
+function syncOverlays(ov) {
+  const L = typeof window !== 'undefined' ? window.L : null;
+  if (!L || !map) return;
+
+  // Hillshade
+  if (ov.hillshade) {
+    if (!hillshadeLayer) {
+      hillshadeLayer = L.tileLayer(OVERLAY_TILE_URLS.hillshade, {
+        pane: 'hillshadePane',
+        maxZoom: 18,
+      });
+    }
+    hillshadeLayer.setOpacity((ov.hillshadeOpacity ?? 40) / 100);
+    if (!map.hasLayer(hillshadeLayer)) hillshadeLayer.addTo(map);
+  } else if (hillshadeLayer && map.hasLayer(hillshadeLayer)) {
+    map.removeLayer(hillshadeLayer);
+  }
+
+  // Always-on-Top Labels
+  if (topLabelsLayer) {
+    map.removeLayer(topLabelsLayer);
+    topLabelsLayer = null;
+  }
+  if (ov.topLabels) {
+    const useDark = activeBaseKey === 'dark' || activeBaseKey === 'satellite' || activeBaseKey === 'hybrid';
+    topLabelsLayer = L.tileLayer(
+      useDark ? OVERLAY_TILE_URLS.darkLabels : OVERLAY_TILE_URLS.lightLabels,
+      { pane: 'labelsPane', maxZoom: 20, subdomains: 'abcd', opacity: 0.92 }
+    ).addTo(map);
+  }
+
+  // Graticule
+  renderGraticule(ov);
+
+  // Solar Terminator
+  if (terminatorLayer) {
+    map.removeLayer(terminatorLayer);
+    terminatorLayer = null;
+  }
+  if (ov.terminator) {
+    const poly = buildSolarTerminatorGeoJSON(new Date());
+    terminatorLayer = L.geoJSON(poly, {
+      pane: 'terminatorPane',
+      interactive: false,
+      style: {
+        color: '#f59e0b',
+        weight: 1.5,
+        fillColor: '#020617',
+        fillOpacity: 0.35,
+      },
+    }).addTo(map);
+  }
+
+  // Radar Range Rings
+  renderRadarRings(ov);
+}
+
+function renderTrainMarkers(rootDoc = document) {
+  const L = typeof window !== 'undefined' ? window.L : null;
+  if (!L || !trainMarkersGroup) return;
+  trainMarkersGroup.clearLayers();
+
+  for (const tr of corridorTrains) {
+    if (!visibleCategories.has(tr.category || 'other')) continue;
+    const meta = getCategoryMeta(tr.category);
+    const isSel = selectedTrainNo === tr.trainNo;
+    const iconHtml = `
+      <div class="train-chevron ${isSel ? 'train-chevron--selected' : ''}" style="transform: rotate(${Number(tr.heading || 0)}deg);">
+        ${buildChevronSvg(meta.color, isSel ? 20 : 15)}
+      </div>
+    `;
+
+    const icon = L.divIcon({
+      className: 'train-chevron-wrap',
+      html: iconHtml,
+      iconSize: isSel ? [34, 34] : [18, 18],
+      iconAnchor: isSel ? [17, 17] : [9, 9],
+    });
+
+    const marker = L.marker([tr.lat, tr.lng], {
+      icon,
+      pane: 'trainsPane',
+    }).bindTooltip(
+      `<strong>${escapeHtml(tr.trainNo)}</strong> &middot; ${escapeHtml(tr.name)}<br/>At ${escapeHtml(tr.station || '-')} (${tr.delay > 0 ? `+${tr.delay}m` : 'On Time'})`,
+      { direction: 'top' }
+    );
+
+    marker.on('click', () => {
+      const dateVal = rootDoc.getElementById('radar-date-input')?.value || getLocalTodayISO();
+      selectAndLoadTrain(tr.trainNo, dateVal, rootDoc);
+    });
+
+    marker.addTo(trainMarkersGroup);
+  }
+}
 
 function initMap(rootDoc = document) {
   const L = typeof window !== 'undefined' ? window.L : null;
   const mapEl = rootDoc.getElementById('radar-2d-map');
   if (!L || !mapEl || map) return;
 
-  map = L.map(mapEl, { zoomControl: false }).setView([25.595, 85.12], 11);
-  tileLayer = L.tileLayer(TILE_LAYERS[activeLayerKey].url, {
-    attribution: TILE_LAYERS[activeLayerKey].attr,
-    maxZoom: 18,
-  }).addTo(map);
+  map = L.map(mapEl, {
+    zoomControl: false,
+    preferCanvas: true,
+    center: DEFAULT_MAP_VIEW.india.center,
+    zoom: DEFAULT_MAP_VIEW.india.zoom,
+  });
 
-  corridorLayer = L.layerGroup().addTo(map);
-  DEFAULT_CORRIDOR_TRAINS.forEach((tr) => {
-    const color = tr.delay > 30 ? '#FF4D6D' : tr.delay > 5 ? '#F59E0B' : '#10B981';
-    const marker = L.circleMarker([tr.lat, tr.lng], {
-      radius: 7,
-      color: '#ffffff',
-      weight: 1.5,
-      fillColor: color,
-      fillOpacity: 0.95,
-    }).bindTooltip(`${tr.trainNo} · ${tr.name}`);
+  createMapPanes(map);
+  graticuleGroup = L.layerGroup().addTo(map);
+  radarRingsGroup = L.layerGroup().addTo(map);
+  trainMarkersGroup = L.layerGroup().addTo(map);
+  stationLabelsGroup = L.layerGroup().addTo(map);
 
-    marker.on('click', () => {
-      const dateVal = rootDoc.getElementById('radar-date-input')?.value || getLocalTodayISO();
-      selectAndLoadTrain(tr.trainNo, dateVal, rootDoc);
-    });
-    marker.addTo(corridorLayer);
+  applyBaseLayer('dark');
+  renderTrainMarkers(rootDoc);
+
+  // Load lightweight India states border & spotlight mask by default
+  renderBoundaryDecorations(map);
+  setGeoJsonLayerVisible(map, 'india_states', true, (msg, busy) => {
+    showToast(msg, rootDoc, busy);
+    renderQuickBar(rootDoc);
   });
 }
 
-function switchTileLayer(layerKey) {
-  const L = typeof window !== 'undefined' ? window.L : null;
-  if (!L || !map || !TILE_LAYERS[layerKey]) return;
-  activeLayerKey = layerKey;
-  if (tileLayer) map.removeLayer(tileLayer);
-  tileLayer = L.tileLayer(TILE_LAYERS[layerKey].url, {
-    attribution: TILE_LAYERS[layerKey].attr,
-    maxZoom: 18,
-  }).addTo(map);
-}
-
-function renderTelemetryCard(data, rootDoc = document) {
-  const card = rootDoc.getElementById('radar-telemetry-card');
-  if (!card || !data) return;
-
-  const live = data.live ?? {};
-  const delay = Number(live.delayMinutes ?? 0);
-  const statusLabel = live.statusMessage || (delay > 0 ? `Delayed ${delay}m` : 'On Time');
-
-  card.style.display = '';
-  card.innerHTML = `
-    <div class="telemetry-title">Train ${escapeHtml(data.trainNo)}</div>
-    <div class="telemetry-meta">
-      <span>Station: <strong class="mono">${escapeHtml(live.currentStation || 'In Transit')}</strong></span>
-      <span>Status: <strong class="mono">${escapeHtml(statusLabel)}</strong></span>
-      <span>Date: <strong class="mono">${escapeHtml(data.date || getLocalTodayISO())}</strong></span>
-    </div>
-    <div class="telemetry-actions">
-      <button type="button" class="telemetry-link" id="card-open-3d">3D Chase View</button>
-      <a class="telemetry-link" href="/?train=${encodeURIComponent(data.trainNo)}&date=${encodeURIComponent(data.date || getLocalTodayISO())}">
-        Open Coach &amp; Seat Chart
-      </a>
-    </div>
-  `;
-
-  card.querySelector('#card-open-3d')?.addEventListener('click', () => {
-    toggle3DMode(true, rootDoc);
+function renderQuickBar(rootDoc = document) {
+  const bar = rootDoc.getElementById('geojson-quick-bar');
+  if (!bar) return;
+  renderGeoJsonQuickBar(bar, {
+    map,
+    onStatus: (msg, busy) => showToast(msg, rootDoc, busy),
+    onToggleCallback: () => {
+      const mcHost = rootDoc.getElementById('mc-panel-host');
+      if (mcHost && mcHost.style.display === 'block') openCustomizationPanel(rootDoc);
+    },
   });
 }
 
-function plotSelectedTrain(data) {
+function openCustomizationPanel(rootDoc = document) {
+  const host = rootDoc.getElementById('mc-panel-host');
+  const legHost = rootDoc.getElementById('legend-panel-host');
+  if (!host) return;
+  if (legHost) legHost.style.display = 'none';
+  rootDoc.getElementById('dock-legend')?.classList.remove('dock-btn--active');
+
+  host.style.display = 'block';
+  rootDoc.getElementById('dock-layers')?.classList.add('dock-btn--active');
+
+  renderMapCustomizationPanel(host, {
+    map,
+    activeBaseKey,
+    solidBgColor,
+    onSelectBase: (key) => applyBaseLayer(key),
+    onSolidBgChange: (hex) => {
+      solidBgColor = hex;
+      if (activeBaseKey === 'solid' && map?.getContainer?.()) {
+        map.getContainer().style.background = hex;
+      }
+    },
+    onOverlayChange: (ov) => syncOverlays(ov),
+    onClose: () => {
+      host.style.display = 'none';
+      rootDoc.getElementById('dock-layers')?.classList.remove('dock-btn--active');
+    },
+    onStatus: (msg, busy) => showToast(msg, rootDoc, busy),
+    onGeoJsonChanged: () => renderQuickBar(rootDoc),
+  });
+}
+
+function openLegendPanel(rootDoc = document) {
+  const host = rootDoc.getElementById('legend-panel-host');
+  const mcHost = rootDoc.getElementById('mc-panel-host');
+  if (!host) return;
+  if (mcHost) mcHost.style.display = 'none';
+  rootDoc.getElementById('dock-layers')?.classList.remove('dock-btn--active');
+
+  host.style.display = 'block';
+  rootDoc.getElementById('dock-legend')?.classList.add('dock-btn--active');
+
+  renderMapDetailsLegend(host, {
+    trains: corridorTrains,
+    visibleCategories,
+    onToggleCategory: (catKey) => {
+      if (visibleCategories.has(catKey)) visibleCategories.delete(catKey);
+      else visibleCategories.add(catKey);
+      renderTrainMarkers(rootDoc);
+      openLegendPanel(rootDoc);
+    },
+    onToggleAll: (showAll) => {
+      visibleCategories = showAll
+        ? new Set(TRAIN_CATEGORIES.map((c) => c.key))
+        : new Set();
+      renderTrainMarkers(rootDoc);
+      openLegendPanel(rootDoc);
+    },
+    onClose: () => {
+      host.style.display = 'none';
+      rootDoc.getElementById('dock-legend')?.classList.remove('dock-btn--active');
+    },
+  });
+}
+
+function plotSelectedTrainRoute(data) {
   const L = typeof window !== 'undefined' ? window.L : null;
   if (!L || !map || !data) return;
 
-  if (routeLayer) map.removeLayer(routeLayer);
-  if (selectedMarker) map.removeLayer(selectedMarker);
+  if (routeLayer) {
+    map.removeLayer(routeLayer);
+    routeLayer = null;
+  }
+  stationLabelsGroup?.clearLayers();
 
   if (data.geojson) {
     routeLayer = L.geoJSON(data.geojson, {
-      style: { color: '#00E5FF', weight: 3.5, opacity: 0.9 },
+      pane: 'routePane',
+      style: { color: '#00e5ff', weight: 3.5, opacity: 0.92 },
     }).addTo(map);
     try {
-      map.fitBounds(routeLayer.getBounds(), { padding: [45, 45] });
+      map.fitBounds(routeLayer.getBounds(), { padding: [55, 55] });
     } catch {
       // ignore empty bounds
     }
   }
 
+  const routeStops = Array.isArray(data.schedule?.route) ? data.schedule.route : [];
+  for (const s of routeStops) {
+    if (Number.isFinite(s.lat) && Number.isFinite(s.lng)) {
+      L.circleMarker([s.lat, s.lng], {
+        pane: 'routePane',
+        radius: 4,
+        color: '#ffffff',
+        weight: 1.5,
+        fillColor: '#0f172a',
+        fillOpacity: 1,
+      })
+        .bindTooltip(`${escapeHtml(s.name || s.code)} (${escapeHtml(s.code)})`, {
+          permanent: true,
+          direction: 'bottom',
+          className: 'radar-stn-tooltip',
+        })
+        .addTo(stationLabelsGroup);
+    }
+  }
+
   const lat = data.live?.lat;
   const lng = data.live?.lng;
-  if (Number.isFinite(lat) && Number.isFinite(lng)) {
-    selectedMarker = L.circleMarker([lat, lng], {
-      radius: 10,
-      color: '#ffffff',
-      weight: 2.5,
-      fillColor: '#00E5FF',
-      fillOpacity: 1,
-    })
-      .bindPopup(`<strong>Train ${escapeHtml(data.trainNo)}</strong><br/>${escapeHtml(data.live?.currentStation || '')}`)
-      .addTo(map)
-      .openPopup();
+  if (Number.isFinite(lat) && Number.isFinite(lng) && autoFollow) {
     map.setView([lat, lng], 10);
   }
+  renderRadarRings(getOverlayState());
+}
+
+function renderInspector(rootDoc = document) {
+  const host = rootDoc.getElementById('radar-inspector-host');
+  if (!host) return;
+  const dateVal = rootDoc.getElementById('radar-date-input')?.value || getLocalTodayISO();
+
+  renderTrainInspector(host, {
+    trainData: selectedTrainData,
+    date: dateVal,
+    onClose: () => {
+      selectedTrainData = null;
+      selectedTrainNo = null;
+      if (routeLayer && map) {
+        map.removeLayer(routeLayer);
+        routeLayer = null;
+      }
+      stationLabelsGroup?.clearLayers();
+      renderTrainMarkers(rootDoc);
+      renderInspector(rootDoc);
+    },
+    onRefresh: () => {
+      if (selectedTrainNo) selectAndLoadTrain(selectedTrainNo, dateVal, rootDoc);
+    },
+    onFlyToStation: ({ lat, lng }) => {
+      if (map && Number.isFinite(lat) && Number.isFinite(lng)) {
+        map.setView([lat, lng], 12);
+      }
+    },
+    onSelectReturnTrain: (retNo) => selectAndLoadTrain(retNo, dateVal, rootDoc),
+    onOpen3D: () => toggle3DMode(true, rootDoc),
+    onFetchCoaches: async () => {
+      if (!selectedTrainNo) return;
+      try {
+        const res = await fetch(
+          `/api/railradar/trainCoaches?number=${encodeURIComponent(selectedTrainNo)}`
+        );
+        const json = await res.json();
+        selectedTrainData.coaches = json?.data?.coaches ?? json?.data ?? [];
+        renderInspector(rootDoc);
+      } catch {
+        showToast('Could not fetch coach layout', rootDoc);
+      }
+    },
+    onFetchDelay: async () => {
+      if (!selectedTrainNo) return;
+      try {
+        const res = await fetch(
+          `/api/railradar/trainDelay?number=${encodeURIComponent(selectedTrainNo)}`
+        );
+        const json = await res.json();
+        selectedTrainData.delayReport = json?.data ?? null;
+        renderInspector(rootDoc);
+      } catch {
+        showToast('Could not fetch delay report', rootDoc);
+      }
+    },
+  });
 }
 
 export async function selectAndLoadTrain(trainNo, date, rootDoc = document) {
@@ -149,6 +500,8 @@ export async function selectAndLoadTrain(trainNo, date, rootDoc = document) {
   if (!/^\d{5}$/.test(cleanTrain)) return;
 
   const cleanDate = date || getLocalTodayISO();
+  selectedTrainNo = cleanTrain;
+
   const searchInput = rootDoc.getElementById('radar-search-input');
   if (searchInput) searchInput.value = cleanTrain;
 
@@ -158,15 +511,66 @@ export async function selectAndLoadTrain(trainNo, date, rootDoc = document) {
   }
 
   try {
-    const res = await fetch(
-      `/api/radar?train=${encodeURIComponent(cleanTrain)}&date=${encodeURIComponent(cleanDate)}`
-    );
-    const payload = await res.json();
-    currentRadar = payload;
-    renderTelemetryCard(payload, rootDoc);
-    plotSelectedTrain(payload);
+    const [radarRes, schedRes] = await Promise.allSettled([
+      fetch(
+        `/api/radar?train=${encodeURIComponent(cleanTrain)}&date=${encodeURIComponent(cleanDate)}`
+      ).then((r) => r.json()),
+      fetch(
+        `/api/railradar/trainSchedule?number=${encodeURIComponent(cleanTrain)}`
+      ).then((r) => (r.ok ? r.json() : null)),
+    ]);
+
+    const radarPayload =
+      radarRes.status === 'fulfilled' ? radarRes.value : { success: true, trainNo: cleanTrain, live: {} };
+    const schedPayload =
+      schedRes.status === 'fulfilled' ? schedRes.value?.data ?? schedRes.value : null;
+
+    const matchSample = corridorTrains.find((t) => t.trainNo === cleanTrain);
+    const routeRaw = schedPayload?.route ?? schedPayload?.stations ?? schedPayload?.schedule ?? [];
+    const normalizedRoute = Array.isArray(routeRaw)
+      ? routeRaw.map((s) => ({
+          code: s.stationCode || s.code || '',
+          name: s.stationName || s.name || '',
+          arrival: s.arrivalTime || s.arrival || '-',
+          departure: s.departureTime || s.departure || '-',
+          distanceKm: Number(s.distanceKm ?? s.distance ?? 0),
+          platform: String(s.platform ?? '-'),
+          lat: Number(s.lat ?? s.latitude),
+          lng: Number(s.lng ?? s.longitude),
+        }))
+      : [];
+
+    selectedTrainData = {
+      ...radarPayload,
+      trainNo: cleanTrain,
+      trainName:
+        schedPayload?.trainName ||
+        schedPayload?.name ||
+        matchSample?.name ||
+        `Train ${cleanTrain}`,
+      date: cleanDate,
+      schedule: {
+        trainName:
+          schedPayload?.trainName ||
+          schedPayload?.name ||
+          matchSample?.name ||
+          `Train ${cleanTrain}`,
+        runningDays: schedPayload?.runningDays ?? [],
+        distanceKm: schedPayload?.distanceKm ?? schedPayload?.distance,
+        duration: schedPayload?.duration,
+        avgSpeed: schedPayload?.avgSpeed,
+        maxSpeed: schedPayload?.maxSpeed,
+        returnTrain: schedPayload?.returnTrain || schedPayload?.returnTrainNumber || '',
+        route: normalizedRoute,
+      },
+      coaches: [],
+    };
+
+    renderTrainMarkers(rootDoc);
+    renderInspector(rootDoc);
+    plotSelectedTrainRoute(selectedTrainData);
   } catch {
-    // keep current state safely
+    showToast(`Unable to load train ${cleanTrain}`, rootDoc);
   }
 }
 
@@ -209,9 +613,7 @@ async function mount3DChaseScene(stageEl) {
   scene.fog = new THREE.FogExp2(0x0b1f3a, 0.012);
 
   const camera = new THREE.PerspectiveCamera(50, w / h, 0.1, 300);
-
-  const hemi = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 1.1);
-  scene.add(hemi);
+  scene.add(new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 1.1));
   const dir = new THREE.DirectionalLight(0xfde68a, 1.2);
   dir.position.set(15, 30, 10);
   scene.add(dir);
@@ -224,7 +626,6 @@ async function mount3DChaseScene(stageEl) {
   ground.position.y = -0.1;
   scene.add(ground);
 
-  // Track rails + OHE poles
   const railGeo = new THREE.BoxGeometry(0.12, 0.12, 260);
   const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8 });
   const leftRail = new THREE.Mesh(railGeo, railMat);
@@ -243,7 +644,6 @@ async function mount3DChaseScene(stageEl) {
     sleepers.push(sl);
   }
 
-  // Locomotive + LHB Coaches
   const trainGroup = new THREE.Group();
   const loco = new THREE.Mesh(
     new THREE.BoxGeometry(2.2, 2.3, 8),
@@ -251,7 +651,6 @@ async function mount3DChaseScene(stageEl) {
   );
   loco.position.set(0, 1.35, -14);
   trainGroup.add(loco);
-
   for (let i = 0; i < 6; i += 1) {
     const coach = new THREE.Mesh(
       new THREE.BoxGeometry(2.15, 2.2, 9.5),
@@ -264,23 +663,21 @@ async function mount3DChaseScene(stageEl) {
 
   let animId = 0;
   let freeAngle = 0.6;
-
-  function onResize() {
+  const onResize = () => {
     const nw = stageEl.clientWidth || window.innerWidth || 1280;
     const nh = stageEl.clientHeight || window.innerHeight || 720;
     camera.aspect = nw / nh;
     camera.updateProjectionMatrix();
     renderer.setSize(nw, nh);
-  }
+  };
   window.addEventListener('resize', onResize);
 
-  function animate() {
+  const animate = () => {
     animId = window.requestAnimationFrame(animate);
     for (const sl of sleepers) {
       sl.position.z += 0.45;
       if (sl.position.z > 120) sl.position.z = -120;
     }
-
     if (cameraMode === 'chase') {
       camera.position.lerp(new THREE.Vector3(7, 6.5, 22), 0.08);
       camera.lookAt(0, 1.5, -10);
@@ -295,9 +692,8 @@ async function mount3DChaseScene(stageEl) {
       camera.position.set(Math.sin(freeAngle) * 26, 9, Math.cos(freeAngle) * 26);
       camera.lookAt(0, 1.5, 0);
     }
-
     renderer.render(scene, camera);
-  }
+  };
   animate();
 
   cleanup3D = () => {
@@ -340,7 +736,6 @@ export function bootstrapRailRadarPage(rootDoc = document, searchStr = '') {
   const searchInput = rootDoc.getElementById('radar-search-input');
   const searchBtn = rootDoc.getElementById('radar-search-btn');
   const autoBox = rootDoc.getElementById('radar-autocomplete');
-  const popover = rootDoc.getElementById('radar-popover');
 
   const queryStr = searchStr || (typeof window !== 'undefined' ? window.location.search : '');
   const params = new URLSearchParams(queryStr);
@@ -350,6 +745,7 @@ export function bootstrapRailRadarPage(rootDoc = document, searchStr = '') {
   if (dateInput) dateInput.value = urlDate;
 
   initMap(rootDoc);
+  renderQuickBar(rootDoc);
 
   if (/^\d{5}$/.test(urlTrain)) {
     selectAndLoadTrain(urlTrain, urlDate, rootDoc);
@@ -399,7 +795,6 @@ export function bootstrapRailRadarPage(rootDoc = document, searchStr = '') {
     if (autoBox) autoBox.style.display = 'none';
     selectAndLoadTrain(searchInput?.value, dateInput?.value, rootDoc);
   });
-
   searchInput?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       if (autoBox) autoBox.style.display = 'none';
@@ -407,64 +802,66 @@ export function bootstrapRailRadarPage(rootDoc = document, searchStr = '') {
     }
   });
 
+  // Right Vertical Dock bindings
+  rootDoc.getElementById('dock-layers')?.addEventListener('click', () => {
+    const host = rootDoc.getElementById('mc-panel-host');
+    if (host?.style.display === 'block') {
+      host.style.display = 'none';
+      rootDoc.getElementById('dock-layers')?.classList.remove('dock-btn--active');
+    } else {
+      openCustomizationPanel(rootDoc);
+    }
+  });
+
+  rootDoc.getElementById('dock-legend')?.addEventListener('click', () => {
+    const host = rootDoc.getElementById('legend-panel-host');
+    if (host?.style.display === 'block') {
+      host.style.display = 'none';
+      rootDoc.getElementById('dock-legend')?.classList.remove('dock-btn--active');
+    } else {
+      openLegendPanel(rootDoc);
+    }
+  });
+
   rootDoc.getElementById('dock-3d')?.addEventListener('click', () => {
     toggle3DMode(!is3DActive, rootDoc);
   });
 
-  rootDoc.getElementById('dock-layers')?.addEventListener('click', () => {
-    if (!popover) return;
-    const open = popover.style.display === 'block' && popover.dataset.kind === 'layers';
-    if (open) {
-      popover.style.display = 'none';
-      return;
-    }
-    popover.dataset.kind = 'layers';
-    popover.style.display = 'block';
-    popover.innerHTML = Object.entries(TILE_LAYERS)
-      .map(
-        ([k, v]) =>
-          `<button type="button" class="popover-option" data-layer-pick="${k}">${escapeHtml(v.label)}</button>`
-      )
-      .join('');
-    popover.querySelectorAll('[data-layer-pick]').forEach((b) => {
-      b.addEventListener('click', () => {
-        switchTileLayer(b.getAttribute('data-layer-pick'));
-        popover.style.display = 'none';
-      });
-    });
-  });
-
-  rootDoc.getElementById('dock-legend')?.addEventListener('click', () => {
-    if (!popover) return;
-    const open = popover.style.display === 'block' && popover.dataset.kind === 'legend';
-    if (open) {
-      popover.style.display = 'none';
-      return;
-    }
-    popover.dataset.kind = 'legend';
-    popover.style.display = 'block';
-    popover.innerHTML = `
-      <div style="display:flex;flex-direction:column;gap:0.4rem;">
-        <div><span style="color:#10B981;">&#9679;</span> On Time (&le; 5m)</div>
-        <div><span style="color:#F59E0B;">&#9679;</span> Minor Delay (6–30m)</div>
-        <div><span style="color:#FF4D6D;">&#9679;</span> Heavy Delay (&gt; 30m)</div>
-        <div><span style="color:#00E5FF;">&#9679;</span> Selected Train</div>
-      </div>
-    `;
-  });
-
   rootDoc.getElementById('dock-focus')?.addEventListener('click', () => {
-    if (currentRadar?.live?.lat && currentRadar?.live?.lng && map) {
-      map.setView([currentRadar.live.lat, currentRadar.live.lng], 11);
+    if (selectedTrainData?.live?.lat && selectedTrainData?.live?.lng && map) {
+      map.setView([selectedTrainData.live.lat, selectedTrainData.live.lng], 11);
     } else if (map) {
-      map.setView([25.595, 85.12], 11);
+      map.setView(DEFAULT_MAP_VIEW.india.center, DEFAULT_MAP_VIEW.india.zoom);
     }
+  });
+
+  rootDoc.getElementById('dock-hide-ui')?.addEventListener('click', (e) => {
+    uiHidden = !uiHidden;
+    const hideTargets = ['radar-ui-topbar', 'geojson-quick-bar', 'radar-inspector-host', 'mc-panel-host', 'legend-panel-host'];
+    for (const id of hideTargets) {
+      const el = rootDoc.getElementById(id);
+      if (el) el.style.visibility = uiHidden ? 'hidden' : 'visible';
+    }
+    e.currentTarget.querySelector('span').textContent = uiHidden ? 'Show' : 'Hide';
+  });
+
+  rootDoc.getElementById('dock-follow')?.addEventListener('click', (e) => {
+    autoFollow = !autoFollow;
+    e.currentTarget.classList.toggle('dock-btn--active', autoFollow);
+    showToast(autoFollow ? 'Auto-Follow Enabled' : 'Auto-Follow Disabled', rootDoc);
+  });
+
+  rootDoc.getElementById('dock-compass')?.addEventListener('click', () => {
+    map?.setView(DEFAULT_MAP_VIEW.india.center, DEFAULT_MAP_VIEW.india.zoom);
   });
 
   rootDoc.getElementById('dock-refresh')?.addEventListener('click', () => {
-    if (currentRadar?.trainNo) {
-      selectAndLoadTrain(currentRadar.trainNo, dateInput?.value, rootDoc);
-    }
+    if (selectedTrainNo) selectAndLoadTrain(selectedTrainNo, dateInput?.value, rootDoc);
+    else showToast('All-India corridor markers active', rootDoc);
+  });
+
+  rootDoc.getElementById('dock-locate')?.addEventListener('click', () => {
+    map?.setView(DEFAULT_MAP_VIEW.patna.center, DEFAULT_MAP_VIEW.patna.zoom);
   });
 
   rootDoc.getElementById('dock-zoom-in')?.addEventListener('click', () => map?.zoomIn?.());
@@ -473,9 +870,9 @@ export function bootstrapRailRadarPage(rootDoc = document, searchStr = '') {
   rootDoc.querySelectorAll('[data-cam-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
       cameraMode = btn.getAttribute('data-cam-mode') || 'chase';
-      rootDoc.querySelectorAll('[data-cam-mode]').forEach((b) =>
-        b.classList.toggle('cam-btn--active', b === btn)
-      );
+      rootDoc
+        .querySelectorAll('[data-cam-mode]')
+        .forEach((b) => b.classList.toggle('cam-btn--active', b === btn));
     });
   });
 }
