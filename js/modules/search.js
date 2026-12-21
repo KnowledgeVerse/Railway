@@ -490,6 +490,7 @@ export function renderSearchPanel(container, state) {
             dataMode: currentState.dataMode,
             fallbackEnabled: currentState.fallbackEnabled,
           });
+          railwayStore.setDataMode(result.mode);
           betweenState = {
             from,
             to,
@@ -515,8 +516,17 @@ export function renderSearchPanel(container, state) {
       btn.addEventListener('click', () => {
         const tr = btn.getAttribute('data-select-between-train');
         const st = btn.getAttribute('data-select-between-station');
+        const current = railwayStore.getState();
         activeSearchTab = 'byTrain';
-        loadDemoChart(tr, st);
+        if (current.dataMode === 'DEMO') {
+          loadDemoChart(tr, st);
+        } else {
+          executeChartSearch({
+            trainNo: tr,
+            date: current.query.date,
+            boardingStation: st,
+          });
+        }
       });
     });
   }
