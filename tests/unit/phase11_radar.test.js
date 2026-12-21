@@ -37,7 +37,7 @@ describe('Phase 11 Live Geospatial Train Radar & URL Deep Linking', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url) => {
-        if (url.endsWith('/trains/63234/live')) {
+        if (url.includes('/trains/63234/live')) {
           return new Response(
             JSON.stringify({
               data: { lat: 25.55, lng: 85.1, currentStation: 'PNBE', delayMinutes: 8, statusMessage: '8m late' },
@@ -45,7 +45,7 @@ describe('Phase 11 Live Geospatial Train Radar & URL Deep Linking', () => {
             { status: 200 }
           );
         }
-        if (url.endsWith('/trains/63234/route')) {
+        if (url.includes('/trains/63234/route')) {
           return new Response(
             JSON.stringify({
               data: {

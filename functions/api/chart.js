@@ -109,6 +109,7 @@ function normalizeRailRadarBundle(
   { trainNo, date, boardingStation, ttl }
 ) {
   const schedData = scheduleRaw?.data ?? scheduleRaw ?? {};
+  const trainMeta = schedData?.train && typeof schedData.train === 'object' ? schedData.train : schedData;
   const coachListRaw =
     coachesRaw?.data?.coaches ??
     coachesRaw?.coaches ??
@@ -198,11 +199,14 @@ function normalizeRailRadarBundle(
     : [];
 
   const liveData = liveRaw?.data ?? liveRaw ?? null;
-  const liveStatus = liveData && typeof liveData === 'object'
+  const liveLoc = liveData?.currentLocation && typeof liveData.currentLocation === 'object'
+    ? liveData.currentLocation
+    : liveData;
+  const liveStatus = liveLoc && typeof liveLoc === 'object'
     ? {
-        currentStation: liveData.currentStation || liveData.current_station || '',
-        delayMinutes: Number(liveData.delayMinutes ?? liveData.delay ?? 0),
-        statusMessage: liveData.statusMessage || liveData.status || '',
+        currentStation: liveLoc.stationCode || liveLoc.currentStation || liveLoc.current_station || '',
+        delayMinutes: Number(liveLoc.delayMinutes ?? liveLoc.delay ?? 0),
+        statusMessage: liveLoc.delayText || liveLoc.statusMessage || liveLoc.status || '',
       }
     : null;
 
@@ -210,12 +214,16 @@ function normalizeRailRadarBundle(
     success: true,
     source: 'live',
     cached: false,
-    trainNo: String(schedData?.trainNumber || schedData?.trainNo || trainNo),
-    trainName: String(schedData?.trainName || schedData?.name || `TRAIN ${trainNo}`),
+    trainNo: String(trainMeta?.number || trainMeta?.trainNumber || trainMeta?.trainNo || trainNo),
+    trainName: String(trainMeta?.name || trainMeta?.trainName || `TRAIN ${trainNo}`),
     journeyDate: date,
     boardingStation,
     chartingStation: boardingStation,
-    runningDays: Array.isArray(schedData?.runningDays) ? schedData.runningDays : [],
+    runningDays: Array.isArray(trainMeta?.runDays)
+      ? trainMeta.runDays
+      : Array.isArray(trainMeta?.runningDays)
+        ? trainMeta.runningDays
+        : [],
     route,
     chartStatus: coaches.length > 0 ? 'PREPARED' : 'UNKNOWN',
     lastUpdated: new Date().toISOString(),

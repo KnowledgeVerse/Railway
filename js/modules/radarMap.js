@@ -94,10 +94,17 @@ function mountLeafletRadar(mapEl, payload) {
   disposeRadarMap();
   leafletMap = L.map(mapEl, { zoomControl: true }).setView([23.5, 80.5], 5);
 
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
-    maxZoom: 18,
-  }).addTo(leafletMap);
+  L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    {
+      attribution: 'Tiles &copy; Esri &mdash; Dark Gray Canvas',
+      maxZoom: 16,
+    }
+  ).addTo(leafletMap);
+  L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+    { maxZoom: 16, opacity: 0.9 }
+  ).addTo(leafletMap);
 
   if (payload?.geojson) {
     routeLayer = L.geoJSON(payload.geojson, {

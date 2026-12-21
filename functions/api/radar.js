@@ -39,7 +39,42 @@ function jsonResponse(body, status = 200) {
   });
 }
 
-function buildFallbackRadar(trainNo, date, reason = 'DEMO_MODE') {
+export function normalizeRailRadarLive(liveRaw) {
+  if (!liveRaw || typeof liveRaw !== 'object') return null;
+  const loc = liveRaw.currentLocation && typeof liveRaw.currentLocation === 'object'
+    ? liveRaw.currentLocation
+    : liveRaw;
+
+  const lat = Number(loc.lat ?? loc.latitude ?? loc.position?.lat);
+  const lng = Number(loc.lng ?? loc.lon ?? loc.longitude ?? loc.position?.lng);
+  const delayMinutes = Number(loc.delayMinutes ?? loc.delay ?? liveRaw.delayMinutes ?? 0);
+  const statusMessage =
+    loc.delayText ||
+    liveRaw.statusMessage ||
+    liveRaw.status ||
+    loc.status ||
+    (delayMinutes > 0 ? `${delayMinutes}m late` : 'On Time');
+
+  return {
+    lat: Number.isFinite(lat) ? lat : null,
+    lng: Number.isFinite(lng) ? lng : null,
+    currentStation:
+      loc.stationCode ||
+      loc.currentStation ||
+      liveRaw.currentStation ||
+      liveRaw.current_station ||
+      '',
+    currentStationName: loc.stationName || loc.currentStationName || '',
+    delayMinutes: Number.isFinite(delayMinutes) ? delayMinutes : 0,
+    statusMessage: String(statusMessage),
+    speedKmh: Number.isFinite(Number(loc.speedKmh)) ? Number(loc.speedKmh) : null,
+    bearingDegrees: Number.isFinite(Number(loc.bearingDegrees)) ? Number(loc.bearingDegrees) : null,
+    nextStation: liveRaw.nextStation ?? null,
+    train: liveRaw.train ?? null,
+  };
+}
+
+function buildFallbackRadar(trainNo, date, reason = 'API_UNAVAILABLE', message = '') {
   const pts = DEMO_ROUTE_COORDS[trainNo] ?? DEMO_ROUTE_COORDS['12393'];
   const mid = pts[Math.min(1, pts.length - 1)];
   return {
@@ -48,12 +83,17 @@ function buildFallbackRadar(trainNo, date, reason = 'DEMO_MODE') {
     cached: false,
     trainNo,
     date,
+    diagnostic: message || reason,
     live: {
       lat: mid[0],
       lng: mid[1],
       currentStation: trainNo === '12951' ? 'BRC' : 'DDU',
+      currentStationName: '',
       delayMinutes: 0,
       statusMessage: 'On Time (Simulated)',
+      speedKmh: null,
+      bearingDegrees: null,
+      nextStation: null,
     },
     geojson: {
       type: 'FeatureCollection',
@@ -68,6 +108,7 @@ function buildFallbackRadar(trainNo, date, reason = 'DEMO_MODE') {
         },
       ],
     },
+    stops: [],
     delayReport: null,
   };
 }
@@ -105,7 +146,14 @@ export async function onRequestGet(context) {
   const apiKey = env?.RAILWAY_API_KEY;
 
   if (!baseUrl || !apiKey) {
-    return jsonResponse(buildFallbackRadar(trainNo, date, 'API_UNAVAILABLE'));
+    return jsonResponse(
+      buildFallbackRadar(
+        trainNo,
+        date,
+        'API_UNAVAILABLE',
+        'RAILWAY_API_BASE_URL / RAILWAY_API_KEY not configured on server'
+      )
+    );
   }
 
   const controller = new AbortController();
@@ -113,15 +161,25 @@ export async function onRequestGet(context) {
 
   try {
     const headers = buildProviderHeaders(env, baseUrl);
+    let lastStatus = null;
+
     const fetchJson = async (endpoint) => {
       const r = await fetch(endpoint, { method: 'GET', headers, signal: controller.signal });
-      if (!r.ok) return null;
+      if (!r.ok) {
+        lastStatus = r.status;
+        return null;
+      }
       return r.json();
     };
 
+    const routeEndpoint = `${baseUrl}/trains/${encodeURIComponent(trainNo)}/route?stops=true`;
+    const liveEndpoint = date
+      ? `${baseUrl}/trains/${encodeURIComponent(trainNo)}/live?date=${encodeURIComponent(date)}`
+      : `${baseUrl}/trains/${encodeURIComponent(trainNo)}/live`;
+
     const [liveRes, routeRes, delayRes] = await Promise.allSettled([
-      fetchJson(`${baseUrl}/trains/${encodeURIComponent(trainNo)}/live`),
-      fetchJson(`${baseUrl}/trains/${encodeURIComponent(trainNo)}/route`),
+      fetchJson(liveEndpoint),
+      fetchJson(routeEndpoint),
       fetchJson(`${baseUrl}/trains/${encodeURIComponent(trainNo)}/delay`),
     ]);
 
@@ -130,11 +188,34 @@ export async function onRequestGet(context) {
     const delayRaw = delayRes.status === 'fulfilled' ? delayRes.value?.data ?? delayRes.value : null;
 
     if (!liveRaw && !routeRaw) {
-      return jsonResponse(buildFallbackRadar(trainNo, date, 'API_UNAVAILABLE'));
+      const diag =
+        lastStatus === 401 || lastStatus === 403
+          ? 'API key rejected (401/403) — check RAILWAY_API_KEY in Cloudflare Settings'
+          : lastStatus === 429
+            ? 'RailRadar quota/rate limit reached (429)'
+            : `Upstream returned no data (${lastStatus || 'network'})`;
+      return jsonResponse(buildFallbackRadar(trainNo, date, 'API_UNAVAILABLE', diag));
     }
 
-    const lat = Number(liveRaw?.lat ?? liveRaw?.latitude ?? liveRaw?.position?.lat);
-    const lng = Number(liveRaw?.lng ?? liveRaw?.lon ?? liveRaw?.longitude ?? liveRaw?.position?.lng);
+    const normalizedLive = normalizeRailRadarLive(liveRaw) ?? {
+      lat: null,
+      lng: null,
+      currentStation: '',
+      currentStationName: '',
+      delayMinutes: 0,
+      statusMessage: 'Status unavailable',
+      speedKmh: null,
+      bearingDegrees: null,
+      nextStation: null,
+    };
+
+    const geojson = routeRaw?.geojson ?? (routeRaw?.type ? routeRaw : null);
+    const stops =
+      Array.isArray(routeRaw?.properties?.stops)
+        ? routeRaw.properties.stops
+        : Array.isArray(geojson?.properties?.stops)
+          ? geojson.properties.stops
+          : [];
 
     const payload = {
       success: true,
@@ -142,14 +223,9 @@ export async function onRequestGet(context) {
       cached: false,
       trainNo,
       date,
-      live: {
-        lat: Number.isFinite(lat) ? lat : null,
-        lng: Number.isFinite(lng) ? lng : null,
-        currentStation: liveRaw?.currentStation || liveRaw?.current_station || '',
-        delayMinutes: Number(liveRaw?.delayMinutes ?? liveRaw?.delay ?? 0),
-        statusMessage: liveRaw?.statusMessage || liveRaw?.status || '',
-      },
-      geojson: routeRaw?.geojson ?? (routeRaw?.type ? routeRaw : null),
+      live: normalizedLive,
+      geojson,
+      stops,
       delayReport: delayRaw ?? null,
     };
 
@@ -165,7 +241,9 @@ export async function onRequestGet(context) {
 
     return jsonResponse(payload);
   } catch {
-    return jsonResponse(buildFallbackRadar(trainNo, date, 'API_TIMEOUT'));
+    return jsonResponse(
+      buildFallbackRadar(trainNo, date, 'API_TIMEOUT', 'Upstream request timed out')
+    );
   } finally {
     clearTimeout(timer);
   }

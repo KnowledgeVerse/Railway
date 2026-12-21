@@ -206,7 +206,7 @@ export function renderTrainInspector(
       <div class="insp-footer">
         <div>
           <div class="insp-footer-status">At ${escapeHtml(currentStn)} &middot; ${escapeHtml(statusMsg)}</div>
-          <div class="insp-footer-sub">${escapeHtml(trainData.source === 'live' ? 'Live RailRadar Data' : 'Sample / Fallback Mode')}</div>
+          <div class="insp-footer-sub">${escapeHtml(trainData.source === 'live' ? 'Live RailRadar Data' : trainData.diagnostic || 'Sample / Fallback Mode')}</div>
         </div>
         <button type="button" class="insp-refresh-btn" id="insp-refresh-btn" title="Refresh Live Status">&#8635;</button>
       </div>

@@ -253,15 +253,15 @@ function renderTrainMarkers(rootDoc = document) {
     const isSel = selectedTrainNo === tr.trainNo;
     const iconHtml = `
       <div class="train-chevron ${isSel ? 'train-chevron--selected' : ''}" style="transform: rotate(${Number(tr.heading || 0)}deg);">
-        ${buildChevronSvg(meta.color, isSel ? 20 : 15)}
+        ${buildChevronSvg(meta.color, isSel ? 22 : 18)}
       </div>
     `;
 
     const icon = L.divIcon({
       className: 'train-chevron-wrap',
       html: iconHtml,
-      iconSize: isSel ? [34, 34] : [18, 18],
-      iconAnchor: isSel ? [17, 17] : [9, 9],
+      iconSize: isSel ? [38, 38] : [22, 22],
+      iconAnchor: isSel ? [19, 19] : [11, 11],
     });
 
     const marker = L.marker([tr.lat, tr.lng], {
@@ -495,6 +495,27 @@ function renderInspector(rootDoc = document) {
   });
 }
 
+function computeDurationAndSpeed(stops, totalDistKm) {
+  if (!Array.isArray(stops) || stops.length < 2) return { duration: null, avgSpeed: null };
+  const parseMin = (hhmm) => {
+    if (!hhmm || !/^\d{1,2}:\d{2}$/.test(String(hhmm).trim())) return null;
+    const [h, m] = String(hhmm).trim().split(':').map(Number);
+    return h * 60 + m;
+  };
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  const t1 = parseMin(first.departure !== '-' ? first.departure : first.arrival);
+  const t2 = parseMin(last.arrival !== '-' ? last.arrival : last.departure);
+  if (t1 === null || t2 === null) return { duration: null, avgSpeed: null };
+  const dayDiff = Math.max(0, Number(last.day || 1) - Number(first.day || 1));
+  let totalMin = dayDiff * 1440 + (t2 - t1);
+  if (totalMin <= 0) totalMin += 1440;
+  const hrs = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  const avg = totalDistKm > 0 ? `${(totalDistKm / (totalMin / 60)).toFixed(1)} km/h` : null;
+  return { duration: `${hrs}h ${String(mins).padStart(2, '0')}m`, avgSpeed: avg };
+}
+
 export async function selectAndLoadTrain(trainNo, date, rootDoc = document) {
   const cleanTrain = String(trainNo || '').trim();
   if (!/^\d{5}$/.test(cleanTrain)) return;
@@ -521,46 +542,78 @@ export async function selectAndLoadTrain(trainNo, date, rootDoc = document) {
     ]);
 
     const radarPayload =
-      radarRes.status === 'fulfilled' ? radarRes.value : { success: true, trainNo: cleanTrain, live: {} };
+      radarRes.status === 'fulfilled'
+        ? radarRes.value
+        : { success: true, source: 'fallback', trainNo: cleanTrain, live: {} };
     const schedPayload =
       schedRes.status === 'fulfilled' ? schedRes.value?.data ?? schedRes.value : null;
 
+    const trainMeta =
+      schedPayload?.train && typeof schedPayload.train === 'object'
+        ? schedPayload.train
+        : schedPayload ?? {};
+
     const matchSample = corridorTrains.find((t) => t.trainNo === cleanTrain);
     const routeRaw = schedPayload?.route ?? schedPayload?.stations ?? schedPayload?.schedule ?? [];
+    const geoStopsMap = new Map(
+      (Array.isArray(radarPayload?.stops) ? radarPayload.stops : []).map((st) => [
+        String(st.code || st.stationCode || '').toUpperCase(),
+        st,
+      ])
+    );
+
     const normalizedRoute = Array.isArray(routeRaw)
-      ? routeRaw.map((s) => ({
-          code: s.stationCode || s.code || '',
-          name: s.stationName || s.name || '',
-          arrival: s.arrivalTime || s.arrival || '-',
-          departure: s.departureTime || s.departure || '-',
-          distanceKm: Number(s.distanceKm ?? s.distance ?? 0),
-          platform: String(s.platform ?? '-'),
-          lat: Number(s.lat ?? s.latitude),
-          lng: Number(s.lng ?? s.longitude),
-        }))
+      ? routeRaw.map((s) => {
+          const code = String(s.stationCode || s.code || '').toUpperCase();
+          const geoStop = geoStopsMap.get(code);
+          const lat = Number(s.lat ?? s.latitude ?? geoStop?.lat);
+          const lng = Number(s.lng ?? s.longitude ?? geoStop?.lng);
+          return {
+            code,
+            name: s.stationName || s.name || geoStop?.name || code,
+            arrival: s.arrivalTime || s.arrival || 'Source',
+            departure: s.departureTime || s.departure || 'Dest',
+            distanceKm: Number(s.distanceKm ?? s.distance ?? 0),
+            day: Number(s.day ?? 1),
+            platform: String(s.platform ?? '-'),
+            lat: Number.isFinite(lat) ? lat : null,
+            lng: Number.isFinite(lng) ? lng : null,
+          };
+        })
       : [];
+
+    const totalDist =
+      Number(trainMeta?.distanceKm ?? trainMeta?.distance) ||
+      (normalizedRoute.length > 0 ? normalizedRoute[normalizedRoute.length - 1].distanceKm : null);
+    const calc = computeDurationAndSpeed(normalizedRoute, totalDist || 0);
 
     selectedTrainData = {
       ...radarPayload,
       trainNo: cleanTrain,
       trainName:
-        schedPayload?.trainName ||
-        schedPayload?.name ||
+        trainMeta?.name ||
+        trainMeta?.trainName ||
+        radarPayload?.live?.train?.name ||
         matchSample?.name ||
         `Train ${cleanTrain}`,
       date: cleanDate,
       schedule: {
         trainName:
-          schedPayload?.trainName ||
-          schedPayload?.name ||
+          trainMeta?.name ||
+          trainMeta?.trainName ||
+          radarPayload?.live?.train?.name ||
           matchSample?.name ||
           `Train ${cleanTrain}`,
-        runningDays: schedPayload?.runningDays ?? [],
-        distanceKm: schedPayload?.distanceKm ?? schedPayload?.distance,
-        duration: schedPayload?.duration,
-        avgSpeed: schedPayload?.avgSpeed,
-        maxSpeed: schedPayload?.maxSpeed,
-        returnTrain: schedPayload?.returnTrain || schedPayload?.returnTrainNumber || '',
+        runningDays: Array.isArray(trainMeta?.runDays)
+          ? trainMeta.runDays
+          : Array.isArray(trainMeta?.runningDays)
+            ? trainMeta.runningDays
+            : [],
+        distanceKm: totalDist ?? '-',
+        duration: trainMeta?.duration || calc.duration || '-',
+        avgSpeed: trainMeta?.avgSpeed || calc.avgSpeed || '-',
+        maxSpeed: trainMeta?.maxSpeed ? `${trainMeta.maxSpeed} km/h` : '-',
+        returnTrain: trainMeta?.returnTrain || trainMeta?.returnTrainNumber || '',
         route: normalizedRoute,
       },
       coaches: [],
@@ -609,55 +662,175 @@ async function mount3DChaseScene(stageEl) {
   stageEl.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b1f3a);
-  scene.fog = new THREE.FogExp2(0x0b1f3a, 0.012);
+  scene.background = new THREE.Color(0x9ea8b2);
+  scene.fog = new THREE.FogExp2(0x9ea8b2, 0.0065);
 
-  const camera = new THREE.PerspectiveCamera(50, w / h, 0.1, 300);
-  scene.add(new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 1.1));
-  const dir = new THREE.DirectionalLight(0xfde68a, 1.2);
-  dir.position.set(15, 30, 10);
+  const camera = new THREE.PerspectiveCamera(48, w / h, 0.1, 350);
+  scene.add(new THREE.HemisphereLight(0xfef3c7, 0x334155, 1.15));
+  const dir = new THREE.DirectionalLight(0xfffbeb, 1.25);
+  dir.position.set(20, 35, 12);
   scene.add(dir);
 
+  // Ground terrain
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(300, 300),
-    new THREE.MeshLambertMaterial({ color: 0x16302b })
+    new THREE.PlaneGeometry(400, 400),
+    new THREE.MeshLambertMaterial({ color: 0x8d8978 })
   );
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.1;
+  ground.position.y = -0.15;
   scene.add(ground);
 
-  const railGeo = new THREE.BoxGeometry(0.12, 0.12, 260);
-  const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8 });
-  const leftRail = new THREE.Mesh(railGeo, railMat);
-  leftRail.position.set(-0.85, 0.06, 0);
-  const rightRail = new THREE.Mesh(railGeo, railMat);
-  rightRail.position.set(0.85, 0.06, 0);
-  scene.add(leftRail, rightRail);
+  // Parallel Asphalt Road
+  const road = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.5, 320),
+    new THREE.MeshLambertMaterial({ color: 0x3b4252 })
+  );
+  road.rotation.x = -Math.PI / 2;
+  road.position.set(-22, -0.1, 0);
+  scene.add(road);
 
+  // Ballast Beds & Parallel Multi-Track Corridor (3 parallel lines)
+  const trackOffsets = [-5.2, 0, 5.2];
+  const ballastMat = new THREE.MeshLambertMaterial({ color: 0x5c5b55 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8 });
+  const railGeo = new THREE.BoxGeometry(0.11, 0.11, 300);
+  const sleeperGeo = new THREE.BoxGeometry(2.5, 0.08, 0.32);
+  const sleeperMat = new THREE.MeshLambertMaterial({ color: 0x3a3732 });
   const sleepers = [];
-  const sleeperGeo = new THREE.BoxGeometry(2.6, 0.08, 0.35);
-  const sleeperMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
-  for (let z = -120; z <= 120; z += 2.5) {
-    const sl = new THREE.Mesh(sleeperGeo, sleeperMat);
-    sl.position.set(0, 0.02, z);
-    scene.add(sl);
-    sleepers.push(sl);
+
+  for (const xOff of trackOffsets) {
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 300), ballastMat);
+    bed.position.set(xOff, -0.06, 0);
+    scene.add(bed);
+
+    const lr = new THREE.Mesh(railGeo, railMat);
+    lr.position.set(xOff - 0.84, 0.06, 0);
+    const rr = new THREE.Mesh(railGeo, railMat);
+    rr.position.set(xOff + 0.84, 0.06, 0);
+    scene.add(lr, rr);
+
+    for (let z = -140; z <= 140; z += 3.5) {
+      const sl = new THREE.Mesh(sleeperGeo, sleeperMat);
+      sl.position.set(xOff, 0.02, z);
+      scene.add(sl);
+      sleepers.push(sl);
+    }
   }
+
+  // OHE Electrification Masts & Overhead Catenary Wires
+  const mastMat = new THREE.MeshStandardMaterial({ color: 0x64748b });
+  const wireMat = new THREE.LineBasicMaterial({ color: 0x1e293b });
+  for (let z = -120; z <= 120; z += 24) {
+    const mastL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 6.2, 0.22), mastMat);
+    mastL.position.set(-2.9, 3.1, z);
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 0.12), mastMat);
+    armL.position.set(-1.3, 5.4, z);
+    scene.add(mastL, armL);
+  }
+  const wirePts = [new THREE.Vector3(0, 5.35, -150), new THREE.Vector3(0, 5.35, 150)];
+  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(wirePts), wireMat));
+
+  // Concrete Station Platform + Yellow Safety Line + Canopy Roof + Signboard
+  const platform = new THREE.Mesh(
+    new THREE.BoxGeometry(4.2, 0.9, 68),
+    new THREE.MeshLambertMaterial({ color: 0x9ca3af })
+  );
+  platform.position.set(-3.7, 0.45, -10);
+  scene.add(platform);
+
+  const safetyLine = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2, 0.04, 68),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+  );
+  safetyLine.position.set(-1.7, 0.92, -10);
+  scene.add(safetyLine);
+
+  const canopy = new THREE.Mesh(
+    new THREE.BoxGeometry(4.4, 0.18, 42),
+    new THREE.MeshLambertMaterial({ color: 0x64748b })
+  );
+  canopy.position.set(-3.8, 4.1, -10);
+  scene.add(canopy);
+
+  // Yellow Station Name Signboard via CanvasTexture
+  const stnName =
+    selectedTrainData?.live?.currentStationName ||
+    selectedTrainData?.live?.currentStation ||
+    'PATNA JN';
+  try {
+    const cvs = document.createElement('canvas');
+    cvs.width = 256;
+    cvs.height = 96;
+    const ctx = cvs.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(0, 0, 256, 96);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(4, 4, 248, 88);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(stnName).toUpperCase().slice(0, 14), 128, 48);
+      const tex = new THREE.CanvasTexture(cvs);
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 1.2, 0.16),
+        new THREE.MeshBasicMaterial({ map: tex })
+      );
+      board.position.set(-3.6, 2.35, -34);
+      scene.add(board);
+    }
+  } catch {
+    // ignore canvas texture error in headless envs
+  }
+
+  // Corridor Trees
+  const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5c4033 });
+  const leafMat = new THREE.MeshLambertMaterial({ color: 0x3f6212 });
+  for (let i = 0; i < 18; i += 1) {
+    const tx = i % 2 === 0 ? -15 - (i % 5) * 4 : 14 + (i % 5) * 4;
+    const tz = -110 + i * 13;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 2.2, 6), trunkMat);
+    trunk.position.set(tx, 1.1, tz);
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(1.4, 7, 7), leafMat);
+    crown.position.set(tx, 3.0, tz);
+    scene.add(trunk, crown);
+  }
+
+  // Dynamic Livery (MEMU white/yellow/blue vs LHB red/silver)
+  const isMemu = /memu|emu|local|passenger/i.test(selectedTrainData?.trainName || '');
+  const primaryColor = isMemu ? 0xe2e8f0 : 0xb91c1c;
+  const stripeColor = isMemu ? 0xfacc15 : 0xe2e8f0;
 
   const trainGroup = new THREE.Group();
   const loco = new THREE.Mesh(
-    new THREE.BoxGeometry(2.2, 2.3, 8),
-    new THREE.MeshStandardMaterial({ color: 0xdc2626 })
+    new THREE.BoxGeometry(2.2, 2.4, 9.5),
+    new THREE.MeshStandardMaterial({ color: primaryColor })
   );
-  loco.position.set(0, 1.35, -14);
+  loco.position.set(0, 1.38, -22);
   trainGroup.add(loco);
-  for (let i = 0; i < 6; i += 1) {
+  const locoBand = new THREE.Mesh(
+    new THREE.BoxGeometry(2.24, 0.35, 9.52),
+    new THREE.MeshBasicMaterial({ color: stripeColor })
+  );
+  locoBand.position.set(0, 0.8, -22);
+  trainGroup.add(locoBand);
+
+  for (let i = 0; i < 7; i += 1) {
+    const cz = -11.5 + i * 10.1;
     const coach = new THREE.Mesh(
-      new THREE.BoxGeometry(2.15, 2.2, 9.5),
-      new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xb91c1c : 0xe2e8f0 })
+      new THREE.BoxGeometry(2.15, 2.25, 9.6),
+      new THREE.MeshStandardMaterial({ color: primaryColor })
     );
-    coach.position.set(0, 1.3, -4 + i * 10.2);
+    coach.position.set(0, 1.32, cz);
     trainGroup.add(coach);
+    const band = new THREE.Mesh(
+      new THREE.BoxGeometry(2.19, 0.4, 9.62),
+      new THREE.MeshBasicMaterial({ color: stripeColor })
+    );
+    band.position.set(0, 1.0, cz);
+    trainGroup.add(band);
   }
   scene.add(trainGroup);
 

@@ -10,6 +10,8 @@
 | Phase 6 | Cloudflare Backend and Caching | Completed | `functions/api/chart.js` (KV cache, CORS, timeout, 429, fallback), `wrangler.toml`, `.dev.vars.example`, Smart Berth & Same-Coach Continuity Planner. |
 | Phase 7 | QA and Optimization | Completed | XSS/escaping, Escape-key accessibility, responsive overflow/bottom-sheet CSS checks, and full 7-suite Vitest verification. |
 | Phase 8 | Production Deployment | Completed | `docs/DEPLOYMENT.md` for Cloudflare Pages + KV (`RAILWAY_CACHE`) + `railway.thekvworld.com` custom domain & SSL. |
+| Phase 9–14 | Multi-Provider, 3D Digital Twin & RailRadar Pro | Completed | Multi-provider auth (`_providerAuth.js`), 3D Digital Twin coach view, 28-endpoint `/api/railradar/*` gateway, Nowcast 4-tab `MAP CUSTOMIZATION`, 6 local GeoJSON layers, and `Map Details` legend. |
+| Phase 15 | Zero CARTO Watermarks, RailRadar v1 Schemas & 3D Chase Upgrade | Completed | Replaced all CARTO tiles with free Esri ArcGIS tiles, fixed nested RailRadar v1 `/live`, `/trains/{no}` & `/route?stops=true` parsing, added live diagnostic messages, toned glow/railway styling, expanded `SAMPLE_CORRIDOR_TRAINS` to 57 trains, and upgraded Three.js 3D Chase View. Verified 15/15 test files (59/59 tests). |
 
 ## Production Acceptance Criteria Checklist
 - [x] Demo chart loads correctly (`DEMO DATA` clearly marked)
