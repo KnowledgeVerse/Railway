@@ -57,6 +57,44 @@ describe('/api/between Upstream Adapter & Caching', () => {
     expect(normalized.trains[0].runningDays).toEqual(['MON']);
   });
 
+  it('normalizes RailRadar nested train, fromStation, and toStation objects', () => {
+    const railRadarSample = {
+      success: true,
+      data: {
+        from: { code: 'NDLS', name: 'New Delhi' },
+        to: { code: 'PNBE', name: 'Patna Jn' },
+        trains: [
+          {
+            train: {
+              number: '12394',
+              name: 'SAMPOORNA KRANTI EXP',
+              runDays: ['sun', 'mon', 'tue'],
+            },
+            fromStation: { code: 'NDLS', departure: '17:30' },
+            toStation: { code: 'PNBE', arrival: '06:35' },
+            duration: 785,
+          },
+        ],
+      },
+    };
+
+    const res = normalizeBetweenResponse(
+      railRadarSample,
+      { from: 'NDLS', to: 'PNBE', date: '2026-12-22' },
+      { RAILWAY_API_PROVIDER: 'railradar' }
+    );
+    expect(res.from).toBe('NDLS');
+    expect(res.to).toBe('PNBE');
+    expect(res.trains[0].trainNo).toBe('12394');
+    expect(res.trains[0].trainName).toBe('SAMPOORNA KRANTI EXP');
+    expect(res.trains[0].from.code).toBe('NDLS');
+    expect(res.trains[0].from.departure).toBe('17:30');
+    expect(res.trains[0].to.code).toBe('PNBE');
+    expect(res.trains[0].to.arrival).toBe('06:35');
+    expect(res.trains[0].travelTime).toBe('13h 05m');
+    expect(res.trains[0].runningDays).toEqual(['SUN', 'MON', 'TUE']);
+  });
+
   it('calls upstream /between/{from}/{to}?date=DD-MM-YYYY and caches result', async () => {
     const kvStore = new Map();
     const mockKv = {

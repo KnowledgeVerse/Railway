@@ -328,7 +328,7 @@ export function renderSearchPanel(container, state) {
                                   </div>
                                   <div class="train-submeta">
                                     <span>${escapeHtml(tr.from.code)} (${escapeHtml(tr.from.departure)}) &rarr; ${escapeHtml(tr.to.code)} (${escapeHtml(tr.to.arrival)})</span>
-                                    ${tr.travelTime ? `<span>Duration: <strong class="mono">${escapeHtml(tr.travelTime)}h</strong></span>` : ''}
+                                    ${tr.travelTime ? `<span>Duration: <strong class="mono">${escapeHtml(tr.travelTime)}</strong></span>` : ''}
                                     <span>Classes: <strong class="mono">${escapeHtml((tr.classes || []).join(', '))}</strong></span>
                                   </div>
                                 </div>

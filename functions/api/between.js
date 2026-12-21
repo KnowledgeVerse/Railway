@@ -66,6 +66,22 @@ function resolveBaseUrl(env) {
   return '';
 }
 
+function formatDuration(rawDuration) {
+  if (typeof rawDuration === 'number' && Number.isFinite(rawDuration)) {
+    const hrs = Math.floor(rawDuration / 60);
+    const mins = rawDuration % 60;
+    return `${hrs}h ${String(mins).padStart(2, '0')}m`;
+  }
+  const str = String(rawDuration || '').trim();
+  if (/^\d+$/.test(str)) {
+    const total = Number(str);
+    const hrs = Math.floor(total / 60);
+    const mins = total % 60;
+    return `${hrs}h ${String(mins).padStart(2, '0')}m`;
+  }
+  return str || '-';
+}
+
 export function normalizeBetweenResponse(raw, { from, to, date }, env = {}) {
   const provider = String(env?.RAILWAY_API_PROVIDER || 'custom').trim().toLowerCase();
   const rawList = raw?.data?.trains ?? raw?.trains ?? (Array.isArray(raw?.data) ? raw.data : null);
@@ -73,34 +89,55 @@ export function normalizeBetweenResponse(raw, { from, to, date }, env = {}) {
     return null;
   }
 
-  const trains = rawList.map((tr) => ({
-    trainNo: String(tr.train_no || tr.trainNumber || tr.number || ''),
-    trainName: String(tr.train_name || tr.trainName || tr.name || ''),
-    from: {
-      code: String(tr.from_stn_code || tr.fromStationCode || tr.from || from),
-      departure: String(tr.from_time || tr.departureTime || tr.departure || '-'),
-    },
-    to: {
-      code: String(tr.to_stn_code || tr.toStationCode || tr.to || to),
-      arrival: String(tr.to_time || tr.arrivalTime || tr.arrival || '-'),
-    },
-    travelTime: String(tr.travel_time || tr.duration || tr.travelTime || '-'),
-    runningDaysMask: String(tr.running_days || ''),
-    runningDays: Array.isArray(tr.runs_on)
-      ? tr.runs_on.map((d) => String(d).toUpperCase())
-      : Array.isArray(tr.runningDays)
-        ? tr.runningDays.map((d) => String(d).toUpperCase())
+  const trains = rawList.map((tr) => {
+    const trainObj = tr.train && typeof tr.train === 'object' ? tr.train : tr;
+    const fromObj =
+      tr.fromStation && typeof tr.fromStation === 'object'
+        ? tr.fromStation
+        : tr.from && typeof tr.from === 'object'
+          ? tr.from
+          : null;
+    const toObj =
+      tr.toStation && typeof tr.toStation === 'object'
+        ? tr.toStation
+        : tr.to && typeof tr.to === 'object'
+          ? tr.to
+          : null;
+
+    const runDaysSrc = trainObj.runDays ?? tr.runs_on ?? tr.runningDays ?? [];
+
+    return {
+      trainNo: String(trainObj.number || trainObj.train_no || trainObj.trainNumber || tr.trainNo || ''),
+      trainName: String(trainObj.name || trainObj.train_name || trainObj.trainName || tr.trainName || ''),
+      from: {
+        code: String(fromObj?.code || tr.from_stn_code || tr.fromStationCode || (typeof tr.from === 'string' ? tr.from : from)),
+        departure: String(fromObj?.departure || fromObj?.departureTime || tr.from_time || tr.departureTime || '-'),
+      },
+      to: {
+        code: String(toObj?.code || tr.to_stn_code || tr.toStationCode || (typeof tr.to === 'string' ? tr.to : to)),
+        arrival: String(toObj?.arrival || toObj?.arrivalTime || tr.to_time || tr.arrivalTime || '-'),
+      },
+      travelTime: formatDuration(tr.duration ?? tr.travel_time ?? tr.travelTime),
+      runningDaysMask: String(tr.running_days || ''),
+      runningDays: Array.isArray(runDaysSrc)
+        ? runDaysSrc.map((d) => String(d).toUpperCase())
         : [],
-    classes: Array.isArray(tr.classes) ? tr.classes : ['1A', '2A', '3A', 'SL'],
-  }));
+      classes: Array.isArray(trainObj.classes ?? tr.classes)
+        ? (trainObj.classes ?? tr.classes)
+        : ['1A', '2A', '3A', 'SL'],
+    };
+  });
+
+  const dataFrom = raw?.data?.from;
+  const dataTo = raw?.data?.to;
 
   return {
     success: true,
     source: 'live',
     cached: false,
     provider,
-    from: String(raw?.data?.from || from),
-    to: String(raw?.data?.to || to),
+    from: String((typeof dataFrom === 'object' ? dataFrom?.code : dataFrom) || from),
+    to: String((typeof dataTo === 'object' ? dataTo?.code : dataTo) || to),
     date: date || null,
     count: trains.length,
     trains,
