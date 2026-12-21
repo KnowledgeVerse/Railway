@@ -1,9 +1,0 @@
-# Protect SQLite database files from direct browser access
-<Files "*">
-    Require all denied
-</Files>
-
-# Block all direct access to this directory
-Options -Indexes
-Order deny,allow
-Deny from all
