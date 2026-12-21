@@ -1,11 +1,15 @@
-name = "kv-railway"
+name = "railway"
+main = "worker.js"
 compatibility_date = "2026-01-01"
-pages_build_output_dir = "."
+
+[assets]
+directory = "."
+binding = "ASSETS"
 
 [vars]
 CACHE_TTL_SECONDS = "300"
 ENABLE_DEMO_FALLBACK = "true"
-CORS_ALLOW_ORIGINS = "http://localhost:8040,http://localhost:8788"
+CORS_ALLOW_ORIGINS = "http://localhost:8040,http://localhost:8788,https://railway.thekvworld.com"
 
 # Bind your Cloudflare KV namespace in production:
 # [[kv_namespaces]]

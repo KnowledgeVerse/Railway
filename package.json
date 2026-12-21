@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "npx serve . -l 4173",
-    "dev:cf": "npx wrangler pages dev . --port 8040",
+    "dev:cf": "npx wrangler dev --port 8040",
     "test": "vitest run",
     "test:watch": "vitest"
   },
