@@ -1,0 +1,77 @@
+/* Live Geospatial Radar Map */
+.radar-header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.radar-map-box {
+  width: 100%;
+  height: 22rem;
+  border-radius: 0.85rem;
+  border: 1px solid rgba(0, 229, 255, 0.28);
+  background: #050f1d;
+  overflow: hidden;
+  position: relative;
+}
+
+@media (min-width: 768px) {
+  .radar-map-box {
+    height: 26rem;
+  }
+}
+
+.radar-telemetry-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(0, 229, 255, 0.16);
+  background: rgba(7, 20, 38, 0.75);
+  font-size: 0.8rem;
+}
+
+.radar-delay-pill {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+}
+
+.radar-delay--ONTIME {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+}
+
+.radar-delay--MINOR {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.radar-delay--HEAVY {
+  background: rgba(255, 77, 109, 0.16);
+  color: #fda4af;
+  border: 1px solid rgba(255, 77, 109, 0.45);
+}
+
+.radar-offline-msg {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  padding: 1rem;
+  text-align: center;
+}

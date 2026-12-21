@@ -23,6 +23,8 @@
     <link rel="stylesheet" href="./css/coach3d.css" />
     <link rel="stylesheet" href="./css/table.css" />
     <link rel="stylesheet" href="./css/advanced.css" />
+    <link rel="stylesheet" href="./css/radar.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   </head>
   <body>
     <div id="app-root" class="app-shell">
@@ -36,6 +38,7 @@
         <section id="rake-section" class="glass-panel panel-card" style="display: none;"></section>
         <section id="coach-visualizer-section" class="glass-panel panel-card" style="display: none;"></section>
         <section id="vacant-table-section" class="glass-panel panel-card" style="display: none;"></section>
+        <section id="radar-map-section" class="glass-panel panel-card" style="display: none;"></section>
         <section id="route-timeline-section" class="glass-panel panel-card" style="display: none;"></section>
         <section id="planned-modules-section" class="glass-panel planned-section"></section>
       </main>
@@ -45,6 +48,7 @@
 
     <div id="berth-drawer-root"></div>
 
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script type="module" src="./js/main.js"></script>
   </body>
 </html>

@@ -8,8 +8,9 @@ import { renderDashboard } from './modules/dashboard.js';
 import { renderDateAvailability } from './modules/dateAvailability.js';
 import { renderHeader } from './modules/header.js';
 import { renderRakeComposition } from './modules/rakeComposition.js';
+import { renderRadarMapSection } from './modules/radarMap.js';
 import { renderRouteTimeline } from './modules/routeTimeline.js';
-import { renderSearchPanel } from './modules/search.js';
+import { executeChartSearch, renderSearchPanel } from './modules/search.js';
 import { renderSmartJourneyPanel } from './modules/smartJourneyPanel.js';
 import { renderVacantTable } from './modules/vacantTable.js';
 import { railwayStore } from './state/store.js';
@@ -58,6 +59,7 @@ export function renderApp(rootDoc = document) {
   const rakeEl = rootDoc.getElementById('rake-section');
   const coachVizEl = rootDoc.getElementById('coach-visualizer-section');
   const vacantTableEl = rootDoc.getElementById('vacant-table-section');
+  const radarEl = rootDoc.getElementById('radar-map-section');
   const routeEl = rootDoc.getElementById('route-timeline-section');
   const plannedEl = rootDoc.getElementById('planned-modules-section');
   const footerEl = rootDoc.getElementById('app-footer');
@@ -71,6 +73,7 @@ export function renderApp(rootDoc = document) {
   if (rakeEl) renderRakeComposition(rakeEl, state);
   if (coachVizEl) renderCoachVisualizer(coachVizEl, state);
   if (vacantTableEl) renderVacantTable(vacantTableEl, state);
+  if (radarEl) renderRadarMapSection(radarEl, state);
   if (routeEl) renderRouteTimeline(routeEl, state);
   if (plannedEl) renderPlannedModules(plannedEl, state);
   if (footerEl) renderFooter(footerEl);
@@ -81,6 +84,20 @@ let keyListenerBound = false;
 
 export function bootstrapApp(rootDoc = document) {
   renderApp(rootDoc);
+
+  if (typeof window !== 'undefined' && window.location?.search) {
+    const params = new URLSearchParams(window.location.search);
+    const urlTrain = params.get('train') || params.get('trainNo');
+    const urlDate = params.get('date');
+    const urlStation = params.get('station') || params.get('boardingStation') || 'PNBE';
+    if (urlTrain && /^\d{5}$/.test(urlTrain.trim())) {
+      executeChartSearch({
+        trainNo: urlTrain.trim(),
+        date: urlDate || railwayStore.getState().query.date,
+        boardingStation: urlStation.toUpperCase(),
+      });
+    }
+  }
 
   if (!keyListenerBound && typeof rootDoc.addEventListener === 'function') {
     rootDoc.addEventListener('keydown', (e) => {

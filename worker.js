@@ -2,12 +2,14 @@ import * as betweenFn from './functions/api/between.js';
 import * as chartFn from './functions/api/chart.js';
 import * as lookupFn from './functions/api/lookup.js';
 import * as pnrFn from './functions/api/pnr.js';
+import * as radarFn from './functions/api/radar.js';
 
 const API_ROUTES = {
   '/api/chart': chartFn,
   '/api/between': betweenFn,
   '/api/lookup': lookupFn,
   '/api/pnr': pnrFn,
+  '/api/radar': radarFn,
 };
 
 export default {

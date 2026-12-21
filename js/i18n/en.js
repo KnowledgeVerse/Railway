@@ -174,4 +174,9 @@ export const en = {
     gapStopsNote: 'stop(s) uncovered gap — highest coverage priority',
     noContinuityFound: 'No direct or same-coach split found for this segment.',
   },
+  radar: {
+    title: 'Live Geospatial Train Radar',
+    currentStation: 'Current / Last Station',
+    refresh: 'Refresh Radar',
+  },
 };
