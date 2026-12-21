@@ -56,11 +56,11 @@ function validateQueryParams(url) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return { valid: false, code: 'INVALID_INPUT', message: 'Invalid YYYY-MM-DD date.' };
   }
-  if (!/^[A-Z]{2,5}$/.test(boardingStation)) {
+  if (!/^[A-Z]{2,8}$/.test(boardingStation)) {
     return {
       valid: false,
       code: 'INVALID_STATION_CODE',
-      message: 'Invalid 2-5 letter boardingStation code.',
+      message: 'Invalid 2-8 letter boardingStation code.',
     };
   }
 
@@ -96,8 +96,135 @@ function normalizeProviderPayload(raw, { trainNo, date, boardingStation, ttl }) 
     dateWiseAvailability: Array.isArray(raw.dateWiseAvailability)
       ? raw.dateWiseAvailability
       : [],
+    liveStatus: raw.liveStatus ?? null,
     meta: {
       provider: 'authorized-railway-provider',
+      cacheTtlSeconds: ttl,
+    },
+  };
+}
+
+function normalizeRailRadarBundle(
+  { scheduleRaw, coachesRaw, seatsRaw, liveRaw },
+  { trainNo, date, boardingStation, ttl }
+) {
+  const schedData = scheduleRaw?.data ?? scheduleRaw ?? {};
+  const coachListRaw =
+    coachesRaw?.data?.coaches ??
+    coachesRaw?.coaches ??
+    (Array.isArray(coachesRaw?.data) ? coachesRaw.data : []);
+
+  const routeRaw =
+    schedData?.route ??
+    schedData?.stations ??
+    schedData?.schedule ??
+    [];
+
+  if (!scheduleRaw && (!Array.isArray(coachListRaw) || coachListRaw.length === 0)) {
+    return null;
+  }
+
+  const route = Array.isArray(routeRaw)
+    ? routeRaw.map((s, idx) => ({
+        code: String(s.stationCode || s.code || s.stnCode || ''),
+        name: String(s.stationName || s.name || s.stnName || ''),
+        arrival: String(s.arrivalTime || s.arrival || (idx === 0 ? 'Source' : '-')),
+        departure: String(
+          s.departureTime || s.departure || (idx === routeRaw.length - 1 ? 'Dest' : '-')
+        ),
+        halt: String(s.haltMinutes ? `${s.haltMinutes}m` : s.halt || '-'),
+        distanceKm: Number(s.distanceKm ?? s.distance ?? 0),
+        day: Number(s.day ?? 1),
+        platform: String(s.platform ?? '-'),
+      }))
+    : [];
+
+  const validClasses = new Set(['1A', '2A', '3A', '3E', 'SL', 'CC', 'EC', '2S']);
+  const coaches = [];
+  const rakeComposition = [];
+
+  if (Array.isArray(coachListRaw)) {
+    coachListRaw.forEach((c, idx) => {
+      const code = String(c.coachName || c.code || c.name || `C${idx + 1}`);
+      const cls = String(c.classCode || c.class || c.type || '').toUpperCase();
+      const isPassenger = validClasses.has(cls);
+
+      rakeComposition.push({
+        position: Number(c.position ?? idx),
+        code,
+        classCode: cls || (isPassenger ? '3A' : 'GEN'),
+        isPassengerCoach: isPassenger,
+        vacantCount: 0,
+        totalBerths: Number(c.totalBerths ?? c.capacity ?? (isPassenger ? 72 : 0)),
+      });
+
+      if (isPassenger) {
+        const totalBerths = Number(c.totalBerths ?? c.capacity ?? (cls === '1A' ? 24 : cls === '2A' ? 54 : 72));
+        const berths = Array.isArray(c.berths)
+          ? c.berths
+          : Array.from({ length: totalBerths }, (_, bIdx) => ({
+              berthNo: bIdx + 1,
+              type: 'UNKNOWN',
+              status: 'UNKNOWN',
+              from: boardingStation,
+              to: route[route.length - 1]?.code || '-',
+              coachPosition: Number(c.position ?? idx),
+            }));
+
+        const vacantCount = berths.filter(
+          (b) => b.status === 'FULL' || b.status === 'PARTIAL'
+        ).length;
+
+        coaches.push({
+          coachName: code,
+          classCode: cls,
+          totalBerths,
+          vacantCount,
+          berths,
+        });
+      }
+    });
+  }
+
+  const seatsList = seatsRaw?.data?.availability ?? seatsRaw?.availability ?? [];
+  const dateWiseAvailability = Array.isArray(seatsList)
+    ? seatsList.map((row) => ({
+        date: String(row.date || date),
+        classSummary: String(row.classCode || row.class || ''),
+        statusText: String(row.status || row.availability || 'CHECK'),
+        statusType: String(row.status || '').includes('AVL') ? 'AVAILABLE' : 'WAITLIST',
+        isSelected: String(row.date || '') === date,
+      }))
+    : [];
+
+  const liveData = liveRaw?.data ?? liveRaw ?? null;
+  const liveStatus = liveData && typeof liveData === 'object'
+    ? {
+        currentStation: liveData.currentStation || liveData.current_station || '',
+        delayMinutes: Number(liveData.delayMinutes ?? liveData.delay ?? 0),
+        statusMessage: liveData.statusMessage || liveData.status || '',
+      }
+    : null;
+
+  return {
+    success: true,
+    source: 'live',
+    cached: false,
+    trainNo: String(schedData?.trainNumber || schedData?.trainNo || trainNo),
+    trainName: String(schedData?.trainName || schedData?.name || `TRAIN ${trainNo}`),
+    journeyDate: date,
+    boardingStation,
+    chartingStation: boardingStation,
+    runningDays: Array.isArray(schedData?.runningDays) ? schedData.runningDays : [],
+    route,
+    chartStatus: coaches.length > 0 ? 'PREPARED' : 'UNKNOWN',
+    lastUpdated: new Date().toISOString(),
+    coaches,
+    rakeComposition,
+    dateWiseAvailability,
+    liveStatus,
+    meta: {
+      provider: 'railradar-v1',
       cacheTtlSeconds: ttl,
     },
   };
@@ -141,7 +268,6 @@ export async function onRequestGet(context) {
   const ttl = resolveCacheTtl(env);
   const fallbackEnabled = String(env?.ENABLE_DEMO_FALLBACK ?? 'true').toLowerCase() !== 'false';
 
-  // 1. Check Cloudflare KV Cache (RAILWAY_CACHE)
   if (env?.RAILWAY_CACHE) {
     try {
       const cachedRaw = await env.RAILWAY_CACHE.get(cacheKey, { type: 'json' });
@@ -153,7 +279,6 @@ export async function onRequestGet(context) {
     }
   }
 
-  // 2. Verify provider credentials exist on server
   const provider = String(env?.RAILWAY_API_PROVIDER || 'custom').trim().toLowerCase();
   const baseUrl = String(env?.RAILWAY_API_BASE_URL || '').replace(/\/+$/, '');
   const apiUrl =
@@ -183,57 +308,93 @@ export async function onRequestGet(context) {
     );
   }
 
-  // 3. Call upstream provider with AbortController timeout
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
 
   try {
-    const upstreamUrl = new URL(apiUrl);
-    upstreamUrl.searchParams.set('trainNo', trainNo);
-    upstreamUrl.searchParams.set('date', date);
-    upstreamUrl.searchParams.set('boardingStation', boardingStation);
+    let normalized = null;
 
-    const upstreamRes = await fetch(upstreamUrl.toString(), {
-      method: 'GET',
-      headers: buildProviderHeaders(env, upstreamUrl.toString()),
-      signal: controller.signal,
-    });
+    if (provider === 'railradar' && baseUrl) {
+      const reqHeaders = buildProviderHeaders(env, baseUrl);
+      const fetchJson = async (endpoint) => {
+        const r = await fetch(endpoint, { method: 'GET', headers: reqHeaders, signal: controller.signal });
+        if (r.status === 429) throw { code: 'API_RATE_LIMIT', status: 429 };
+        if (!r.ok) return null;
+        return r.json();
+      };
 
-    if (upstreamRes.status === 429) {
-      if (fallbackEnabled) {
+      const [scheduleRes, coachesRes, seatsRes, liveRes] = await Promise.allSettled([
+        fetchJson(`${baseUrl}/trains/${encodeURIComponent(trainNo)}`),
+        fetchJson(`${baseUrl}/trains/${encodeURIComponent(trainNo)}/coaches`),
+        fetchJson(`${baseUrl}/trains/${encodeURIComponent(trainNo)}/seats?from=${encodeURIComponent(boardingStation)}&date=${encodeURIComponent(date)}`),
+        fetchJson(`${baseUrl}/trains/${encodeURIComponent(trainNo)}/live`),
+      ]);
+
+      for (const r of [scheduleRes, coachesRes, seatsRes, liveRes]) {
+        if (r.status === 'rejected' && r.reason?.code === 'API_RATE_LIMIT') {
+          throw r.reason;
+        }
+      }
+
+      normalized = normalizeRailRadarBundle(
+        {
+          scheduleRaw: scheduleRes.status === 'fulfilled' ? scheduleRes.value : null,
+          coachesRaw: coachesRes.status === 'fulfilled' ? coachesRes.value : null,
+          seatsRaw: seatsRes.status === 'fulfilled' ? seatsRes.value : null,
+          liveRaw: liveRes.status === 'fulfilled' ? liveRes.value : null,
+        },
+        { trainNo, date, boardingStation, ttl }
+      );
+    } else {
+      const upstreamUrl = new URL(apiUrl);
+      upstreamUrl.searchParams.set('trainNo', trainNo);
+      upstreamUrl.searchParams.set('date', date);
+      upstreamUrl.searchParams.set('boardingStation', boardingStation);
+
+      const upstreamRes = await fetch(upstreamUrl.toString(), {
+        method: 'GET',
+        headers: buildProviderHeaders(env, upstreamUrl.toString()),
+        signal: controller.signal,
+      });
+
+      if (upstreamRes.status === 429) {
+        if (fallbackEnabled) {
+          return jsonResponse(
+            buildFallbackResponse({ trainNo, date, boardingStation }, 'API_RATE_LIMIT'),
+            200,
+            headers
+          );
+        }
         return jsonResponse(
-          buildFallbackResponse({ trainNo, date, boardingStation }, 'API_RATE_LIMIT'),
-          200,
+          {
+            success: false,
+            error: { code: 'API_RATE_LIMIT', message: 'Provider rate limit exceeded.' },
+          },
+          429,
           headers
         );
       }
-      return jsonResponse(
-        {
-          success: false,
-          error: { code: 'API_RATE_LIMIT', message: 'Provider rate limit exceeded.' },
-        },
-        429,
-        headers
-      );
-    }
 
-    if (!upstreamRes.ok) {
-      throw { code: upstreamRes.status === 404 ? 'TRAIN_NOT_FOUND' : 'API_UNAVAILABLE', status: upstreamRes.status };
-    }
+      if (!upstreamRes.ok) {
+        throw {
+          code: upstreamRes.status === 404 ? 'TRAIN_NOT_FOUND' : 'API_UNAVAILABLE',
+          status: upstreamRes.status,
+        };
+      }
 
-    const rawPayload = await upstreamRes.json();
-    const normalized = normalizeProviderPayload(rawPayload, {
-      trainNo,
-      date,
-      boardingStation,
-      ttl,
-    });
+      const rawPayload = await upstreamRes.json();
+      normalized = normalizeProviderPayload(rawPayload, {
+        trainNo,
+        date,
+        boardingStation,
+        ttl,
+      });
+    }
 
     if (!normalized) {
       throw { code: 'INVALID_PROVIDER_RESPONSE', status: 502 };
     }
 
-    // 4. Write to Cloudflare KV Cache
     if (env?.RAILWAY_CACHE) {
       try {
         await env.RAILWAY_CACHE.put(cacheKey, JSON.stringify(normalized), {

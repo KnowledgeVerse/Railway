@@ -150,10 +150,17 @@ export function renderDashboard(container, state) {
         </div>
       </div>
 
-      <span class="pill-status" style="margin-bottom: 0;">
-        ${ICONS.checkCircle}
-        <span>${escapeHtml(chartStatusText)}</span>
-      </span>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;">
+        ${
+          chart.liveStatus
+            ? `<span class="mode-badge mode-badge--LIVE">${escapeHtml(chart.liveStatus.statusMessage || (chart.liveStatus.delayMinutes > 0 ? `Delayed ${chart.liveStatus.delayMinutes}m` : 'On Time'))}${chart.liveStatus.currentStation ? ` · ${escapeHtml(chart.liveStatus.currentStation)}` : ''}</span>`
+            : ''
+        }
+        <span class="pill-status" style="margin-bottom: 0;">
+          ${ICONS.checkCircle}
+          <span>${escapeHtml(chartStatusText)}</span>
+        </span>
+      </div>
     </div>
 
     <div class="kpi-grid">

@@ -82,6 +82,7 @@ export function validateAndNormalizeChartResponse(raw) {
     dateWiseAvailability: Array.isArray(raw.dateWiseAvailability)
       ? raw.dateWiseAvailability
       : [],
+    liveStatus: raw.liveStatus ?? null,
     meta: typeof raw.meta === 'object' && raw.meta !== null ? raw.meta : {},
   };
 }
