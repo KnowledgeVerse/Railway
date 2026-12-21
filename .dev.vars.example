@@ -1,0 +1,35 @@
+# Copy this file to .dev.vars for local Wrangler testing (never commit .dev.vars)
+# Run local full-stack server with: npm run dev:cf (http://localhost:8040)
+
+# Provider selection: railradar | irctc_dev | railcore | rapidapi | custom
+RAILWAY_API_PROVIDER=custom
+
+# Base URL for /between/{from}/{to} and derived endpoints
+RAILWAY_API_BASE_URL=https://your-railway-provider.example
+
+# Full chart endpoint URL (if different from RAILWAY_API_BASE_URL/chart)
+RAILWAY_API_URL=https://your-railway-provider.example/v1/chart
+
+# Secret API Key (never exposed to browser)
+RAILWAY_API_KEY=replace_with_your_secret_api_key
+
+# --- Provider Examples ---
+# 1) RailRadar:
+# RAILWAY_API_PROVIDER=railradar
+# RAILWAY_API_BASE_URL=https://api.railradar.in/api/v1
+# RAILWAY_API_KEY=rr_live_xxxxxxxx
+
+# 2) IRCTC Dev:
+# RAILWAY_API_PROVIDER=irctc_dev
+# RAILWAY_API_BASE_URL=https://api.irctc.dev/v1
+# RAILWAY_API_KEY=irctc_xxxxxxxx
+
+# 3) RailCore:
+# RAILWAY_API_PROVIDER=railcore
+# RAILWAY_API_BASE_URL=https://api.railcore.in/v1
+# RAILWAY_API_KEY=rc_xxxxxxxx
+
+# 4) RapidAPI:
+# RAILWAY_API_PROVIDER=rapidapi
+# RAILWAY_API_BASE_URL=https://irctc1.p.rapidapi.com/api/v1
+# RAILWAY_API_KEY=your_rapidapi_key

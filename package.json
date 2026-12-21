@@ -1,0 +1,19 @@
+{
+  "name": "kv-railway",
+  "private": true,
+  "version": "0.1.0",
+  "description": "KV RAILWAY — Indian Railways Vacant Berth & Reservation Chart Visualizer (HTML/CSS/JS | Part of THE KV WORLD)",
+  "type": "module",
+  "scripts": {
+    "dev": "npx serve . -l 4173",
+    "dev:cf": "npx wrangler pages dev . --port 8040",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/jest-dom": "^6.6.3",
+    "jsdom": "^26.0.0",
+    "vitest": "^3.0.7"
+  }
+}

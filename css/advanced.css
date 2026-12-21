@@ -1,0 +1,290 @@
+/* Dual-Mode Search Tabs & Autocomplete */
+.search-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  border-radius: 0.65rem;
+  border: 1px solid var(--border-cyan);
+  background: rgba(7, 20, 38, 0.8);
+  padding: 0.25rem;
+  margin-bottom: 1rem;
+}
+
+.search-tab-btn {
+  border: none;
+  background: transparent;
+  border-radius: 0.45rem;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.search-tab-btn:hover {
+  color: #ffffff;
+}
+
+.search-tab-btn--active {
+  background: rgba(0, 229, 255, 0.18);
+  color: var(--cyan-primary);
+}
+
+.autocomplete-wrap {
+  position: relative;
+}
+
+.autocomplete-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 0.35rem);
+  z-index: 45;
+  max-height: 15rem;
+  overflow-y: auto;
+  border-radius: 0.65rem;
+  border: 1px solid var(--border-cyan-strong);
+  background: #0b1f3a;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65);
+}
+
+.autocomplete-item {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  background: transparent;
+  padding: 0.65rem 0.85rem;
+  text-align: left;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--text-primary);
+}
+
+.autocomplete-item:hover {
+  background: rgba(0, 229, 255, 0.12);
+}
+
+.running-days-strip {
+  margin-top: 0.4rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.day-pill {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.3rem;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: var(--text-muted);
+}
+
+.day-pill--active {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+}
+
+/* Between Stations Form */
+.between-form {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.85rem;
+}
+
+@media (min-width: 768px) {
+  .between-form {
+    grid-template-columns: 1fr auto 1fr 1fr 0.8fr auto;
+    align-items: end;
+  }
+}
+
+.swap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border-cyan);
+  background: rgba(16, 42, 77, 0.9);
+  color: var(--cyan-primary);
+  font-size: 1rem;
+  transition: transform 150ms ease, border-color 150ms ease;
+}
+
+.swap-btn:hover {
+  border-color: var(--cyan-primary);
+  transform: rotate(180deg);
+}
+
+.between-results {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.train-result-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(0, 229, 255, 0.22);
+  background: rgba(7, 20, 38, 0.78);
+}
+
+/* Custom Calendar Date Picker */
+.datepicker-wrap {
+  position: relative;
+}
+
+.datepicker-popover {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 50;
+  width: 19rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--border-cyan-strong);
+  background: #0b1f3a;
+  padding: 0.85rem;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.7);
+}
+
+.dp-top-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.65rem;
+}
+
+.dp-action-btn {
+  flex: 1;
+  border-radius: 0.45rem;
+  border: 1px solid rgba(0, 229, 255, 0.28);
+  background: rgba(7, 20, 38, 0.8);
+  padding: 0.3rem 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--cyan-primary);
+}
+
+.dp-action-btn:hover {
+  background: rgba(0, 229, 255, 0.14);
+}
+
+.dp-month-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: #ffffff;
+}
+
+.dp-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.25rem;
+  text-align: center;
+}
+
+.dp-weekday {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding-bottom: 0.25rem;
+}
+
+.dp-day {
+  border-radius: 0.4rem;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(7, 20, 38, 0.7);
+  padding: 0.35rem 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-primary);
+}
+
+.dp-day:hover {
+  border-color: var(--cyan-primary);
+}
+
+.dp-day--today {
+  border-color: #34d399;
+  color: #6ee7b7;
+}
+
+.dp-day--selected {
+  background: rgba(0, 229, 255, 0.24);
+  border-color: var(--cyan-primary);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+/* Train Route Timeline */
+.route-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.route-stop {
+  display: grid;
+  grid-template-columns: 1.5rem 1fr auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(7, 20, 38, 0.72);
+}
+
+.route-stop--active {
+  border-color: var(--cyan-primary);
+  background: rgba(0, 229, 255, 0.1);
+}
+
+.route-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 9999px;
+  background: var(--cyan-secondary);
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.5);
+}
+
+.route-stop-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.route-stop-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.route-stop-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  font-size: 0.73rem;
+  color: var(--text-secondary);
+}

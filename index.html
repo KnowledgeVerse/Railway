@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="KV RAILWAY — Indian Railways Vacant Berth & Reservation Chart Visualizer. A Knowledge Verse Initiative | Part of THE KV WORLD."
+    />
+    <title>KV RAILWAY | Vacant Berth &amp; Reservation Chart Visualizer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./css/tokens.css" />
+    <link rel="stylesheet" href="./css/base.css" />
+    <link rel="stylesheet" href="./css/layout.css" />
+    <link rel="stylesheet" href="./css/components.css" />
+    <link rel="stylesheet" href="./css/dashboard.css" />
+    <link rel="stylesheet" href="./css/coach.css" />
+    <link rel="stylesheet" href="./css/coach3d.css" />
+    <link rel="stylesheet" href="./css/table.css" />
+    <link rel="stylesheet" href="./css/advanced.css" />
+  </head>
+  <body>
+    <div id="app-root" class="app-shell">
+      <header id="app-header" class="site-header"></header>
+
+      <main id="app-main" class="main-container">
+        <section id="search-section" class="glass-panel search-panel"></section>
+        <section id="dashboard-section" class="dashboard-section"></section>
+        <section id="date-availability-section" class="glass-panel panel-card" style="display: none;"></section>
+        <section id="smart-journey-section" class="glass-panel panel-card" style="display: none;"></section>
+        <section id="rake-section" class="glass-panel panel-card" style="display: none;"></section>
+        <section id="coach-visualizer-section" class="glass-panel panel-card" style="display: none;"></section>
+        <section id="vacant-table-section" class="glass-panel panel-card" style="display: none;"></section>
+        <section id="route-timeline-section" class="glass-panel panel-card" style="display: none;"></section>
+        <section id="planned-modules-section" class="glass-panel planned-section"></section>
+      </main>
+
+      <footer id="app-footer" class="site-footer"></footer>
+    </div>
+
+    <div id="berth-drawer-root"></div>
+
+    <script type="module" src="./js/main.js"></script>
+  </body>
+</html>

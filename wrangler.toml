@@ -1,0 +1,13 @@
+name = "kv-railway"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "."
+
+[vars]
+CACHE_TTL_SECONDS = "300"
+ENABLE_DEMO_FALLBACK = "true"
+CORS_ALLOW_ORIGINS = "http://localhost:8040,http://localhost:8788"
+
+# Bind your Cloudflare KV namespace in production:
+# [[kv_namespaces]]
+# binding = "RAILWAY_CACHE"
+# id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

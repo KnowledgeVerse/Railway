@@ -1,0 +1,206 @@
+/* 3D Digital Twin Wireframe Coach Visualizer */
+.twin3d-stage {
+  position: relative;
+  width: 100%;
+  height: 24rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(0, 229, 255, 0.3);
+  background: radial-gradient(circle at 50% 30%, #0b1f3a 0%, #050f1d 75%, #030811 100%);
+  overflow: hidden;
+  margin-top: 0.85rem;
+  box-shadow: inset 0 0 40px rgba(0, 229, 255, 0.08);
+}
+
+@media (min-width: 768px) {
+  .twin3d-stage {
+    height: 28rem;
+  }
+}
+
+.twin3d-canvas-host {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.twin3d-overlay {
+  position: absolute;
+  top: 0.85rem;
+  right: 0.85rem;
+  width: min(19rem, calc(100% - 1.7rem));
+  border-radius: 0.85rem;
+  border: 1px solid rgba(226, 232, 240, 0.25);
+  background: linear-gradient(145deg, rgba(11, 31, 58, 0.78), rgba(7, 20, 38, 0.88));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 0.9rem 1rem;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  z-index: 10;
+}
+
+.twin3d-overlay__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+}
+
+.twin3d-overlay__title {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.twin3d-density-pill {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid currentColor;
+}
+
+.density--HIGH {
+  color: #00e5ff;
+  background: rgba(0, 229, 255, 0.14);
+}
+
+.density--MODERATE {
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.16);
+}
+
+.density--CROWDED {
+  color: #ff4d6d;
+  background: rgba(255, 77, 109, 0.16);
+}
+
+.twin3d-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.twin3d-stat-box {
+  border-radius: 0.45rem;
+  background: rgba(7, 20, 38, 0.72);
+  border: 1px solid rgba(0, 229, 255, 0.14);
+  padding: 0.4rem 0.55rem;
+}
+
+.twin3d-stat-label {
+  display: block;
+  font-size: 0.65rem;
+  color: var(--text-muted);
+}
+
+.twin3d-stat-val {
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.heatmap-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 0.35rem;
+}
+
+.heatmap-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-bottom: 0.75rem;
+  max-height: 4.5rem;
+  overflow-y: auto;
+}
+
+.heatmap-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.heatmap-dot--FULL {
+  background: #00e5ff;
+  box-shadow: 0 0 4px rgba(0, 229, 255, 0.7);
+}
+
+.heatmap-dot--PARTIAL {
+  background: #f59e0b;
+}
+
+.heatmap-dot--OCCUPIED {
+  background: #334155;
+}
+
+.heatmap-dot--UNKNOWN {
+  background: #64748b;
+}
+
+.twin3d-bottom-bar {
+  position: absolute;
+  left: 0.85rem;
+  right: 0.85rem;
+  bottom: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(226, 232, 240, 0.2);
+  background: rgba(7, 20, 38, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  z-index: 10;
+}
+
+.twin3d-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 0.45rem;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(11, 31, 58, 0.85);
+  padding: 0.3rem 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: all 150ms ease;
+}
+
+.twin3d-pill:hover {
+  border-color: var(--cyan-primary);
+  color: #ffffff;
+}
+
+.twin3d-pill--active {
+  border-color: var(--cyan-primary);
+  background: rgba(0, 229, 255, 0.2);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.25);
+}
+
+.twin3d-pill__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.twin3d-fallback-msg {
+  position: absolute;
+  left: 1rem;
+  bottom: 4.5rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}

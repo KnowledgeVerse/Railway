@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/app/header.tsx","./src/config/app.ts","./src/i18n/en.ts","./src/i18n/hi.ts","./src/i18n/index.ts","./src/i18n/types.ts","./src/store/userailwaystore.ts","./src/test/setup.ts","./src/types/coach.ts","./src/types/railway.ts","./src/utils/date.ts","./tests/unit/phase1.test.tsx"],"version":"5.9.3"}

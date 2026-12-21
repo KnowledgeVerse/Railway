@@ -1,0 +1,36 @@
+:root {
+  /* Midnight Railway Palette */
+  --bg-primary: #071426;
+  --bg-secondary: #0b1f3a;
+  --bg-elevated: #102a4d;
+  --bg-deep: #050f1d;
+
+  /* Brand Accents */
+  --cyan-primary: #00e5ff;
+  --cyan-secondary: #19d9ff;
+  --amber-gold: #f59e0b;
+  --emerald: #10b981;
+  --danger: #ef4444;
+
+  /* Text */
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  /* Borders & Surfaces */
+  --border-cyan: rgba(0, 229, 255, 0.18);
+  --border-cyan-strong: rgba(0, 229, 255, 0.42);
+  --border-subtle: rgba(148, 163, 184, 0.2);
+
+  /* Typography */
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: 'Space Grotesk', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Radii & Shadows */
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-full: 9999px;
+  --shadow-glass: 0 10px 30px -10px rgba(0, 0, 0, 0.6), inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+  --shadow-cyan-glow: 0 0 20px rgba(0, 229, 255, 0.18);
+}
