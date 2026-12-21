@@ -3,6 +3,7 @@ import * as chartFn from './functions/api/chart.js';
 import * as lookupFn from './functions/api/lookup.js';
 import * as pnrFn from './functions/api/pnr.js';
 import * as radarFn from './functions/api/radar.js';
+import { handleRailRadarGateway } from './functions/api/railradar.js';
 
 const API_ROUTES = {
   '/api/chart': chartFn,
@@ -22,6 +23,11 @@ export default {
       if (request.method === 'OPTIONS') return handler.onRequestOptions(context);
       if (request.method === 'GET') return handler.onRequestGet(context);
       return new Response('Method Not Allowed', { status: 405 });
+    }
+
+    if (url.pathname.startsWith('/api/railradar/')) {
+      const endpointKey = url.pathname.slice('/api/railradar/'.length).replace(/\/+$/, '');
+      return handleRailRadarGateway(context, endpointKey);
     }
 
     if (env?.ASSETS) {
