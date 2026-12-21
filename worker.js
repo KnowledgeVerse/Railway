@@ -25,6 +25,12 @@ export default {
     }
 
     if (env?.ASSETS) {
+      if (url.pathname === '/railradar' || url.pathname === '/railradar/') {
+        const assetUrl = new URL('/railradar.html', url.origin);
+        return env.ASSETS.fetch(
+          new Request(assetUrl.toString(), { method: request.method, headers: request.headers })
+        );
+      }
       return env.ASSETS.fetch(request);
     }
 

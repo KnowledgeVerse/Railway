@@ -36,6 +36,11 @@ export function renderHeader(container, state) {
       </div>
 
       <div class="header-controls">
+        <a href="/railradar" class="lang-btn" style="text-decoration: none;">
+          ${ICONS.radio}
+          <span>Live Radar</span>
+        </a>
+
         <div class="segmented-control" role="group" aria-label="${escapeHtml(t.phase1.activeMode)}">
           ${['DEMO', 'LIVE']
             .map((mode) => {

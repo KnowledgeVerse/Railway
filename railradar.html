@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KV RailRadar | Live Train Radar &amp; 3D Chase View</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <link rel="stylesheet" href="./css/tokens.css" />
+    <link rel="stylesheet" href="./css/railradar-page.css" />
+  </head>
+  <body>
+    <div id="railradar-root" class="radar-viewport">
+      <div id="radar-2d-map" class="radar-layer-2d"></div>
+      <div id="radar-3d-stage" class="radar-layer-3d" style="display: none;"></div>
+
+      <!-- Floating Top Search Pill -->
+      <div class="radar-top-bar">
+        <a href="/" class="radar-brand-pill" title="Back to KV RAILWAY Chart Visualizer">
+          <span class="radar-dot-live"></span>
+          <span>KV RailRadar</span>
+        </a>
+
+        <div class="radar-search-wrap">
+          <input
+            id="radar-search-input"
+            type="text"
+            class="radar-search-input"
+            placeholder="Search train, station, or route (e.g. 12273)..."
+            autocomplete="off"
+          />
+          <button type="button" id="radar-search-btn" class="radar-search-btn" aria-label="Search train">
+            &#128269;
+          </button>
+          <div id="radar-autocomplete" class="radar-autocomplete" style="display: none;"></div>
+        </div>
+
+        <input id="radar-date-input" type="date" class="radar-date-pill" aria-label="Journey date" />
+      </div>
+
+      <!-- Left Floating Telemetry Card -->
+      <aside id="radar-telemetry-card" class="radar-telemetry-card" style="display: none;"></aside>
+
+      <!-- Right Floating Vertical Dock -->
+      <div class="radar-right-dock" aria-label="Radar controls">
+        <div class="dock-group">
+          <button type="button" class="dock-btn" id="dock-layers" title="Map Layers">
+            <span>Layers</span>
+          </button>
+          <button type="button" class="dock-btn" id="dock-legend" title="Status Legend">
+            <span>Legend</span>
+          </button>
+          <button type="button" class="dock-btn" id="dock-3d" title="Toggle 3D Chase View">
+            <span>3D</span>
+          </button>
+          <button type="button" class="dock-btn" id="dock-focus" title="Focus Selected Train">
+            <span>Focus</span>
+          </button>
+        </div>
+
+        <div class="dock-group">
+          <button type="button" class="dock-btn" id="dock-refresh" title="Refresh Live Telemetry">&#8635;</button>
+          <button type="button" class="dock-btn" id="dock-zoom-in" title="Zoom In">+</button>
+          <button type="button" class="dock-btn" id="dock-zoom-out" title="Zoom Out">&minus;</button>
+        </div>
+      </div>
+
+      <!-- Floating Legend / Layers Popover -->
+      <div id="radar-popover" class="radar-popover" style="display: none;"></div>
+
+      <!-- Bottom 3D Camera Mode Bar -->
+      <div id="radar-3d-controls" class="radar-3d-bar" style="display: none;" role="group" aria-label="3D Camera Mode">
+        <button type="button" class="cam-btn cam-btn--active" data-cam-mode="chase">Chase</button>
+        <button type="button" class="cam-btn" data-cam-mode="front">Front</button>
+        <button type="button" class="cam-btn" data-cam-mode="side">Side</button>
+        <button type="button" class="cam-btn" data-cam-mode="free">Free</button>
+      </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+    <script type="module" src="./js/railradarPage.js"></script>
+  </body>
+</html>
