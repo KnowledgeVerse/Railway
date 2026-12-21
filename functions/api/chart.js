@@ -154,10 +154,14 @@ export async function onRequestGet(context) {
   }
 
   // 2. Verify provider credentials exist on server
+  const provider = String(env?.RAILWAY_API_PROVIDER || 'custom').trim().toLowerCase();
+  const baseUrl = String(env?.RAILWAY_API_BASE_URL || '').replace(/\/+$/, '');
   const apiUrl =
     env?.RAILWAY_API_URL ||
-    (env?.RAILWAY_API_BASE_URL
-      ? `${String(env.RAILWAY_API_BASE_URL).replace(/\/+$/, '')}/chart`
+    (baseUrl
+      ? provider === 'railradar'
+        ? `${baseUrl}/trains/${encodeURIComponent(trainNo)}/coaches`
+        : `${baseUrl}/chart`
       : '');
   const apiKey = env?.RAILWAY_API_KEY;
 

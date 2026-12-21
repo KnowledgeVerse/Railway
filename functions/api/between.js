@@ -66,27 +66,31 @@ function resolveBaseUrl(env) {
   return '';
 }
 
-export function normalizeBetweenResponse(raw, { from, to, date }) {
-  if (!raw || raw.success !== true || !Array.isArray(raw?.data?.trains)) {
+export function normalizeBetweenResponse(raw, { from, to, date }, env = {}) {
+  const provider = String(env?.RAILWAY_API_PROVIDER || 'custom').trim().toLowerCase();
+  const rawList = raw?.data?.trains ?? raw?.trains ?? (Array.isArray(raw?.data) ? raw.data : null);
+  if (!raw || !Array.isArray(rawList)) {
     return null;
   }
 
-  const trains = raw.data.trains.map((tr) => ({
-    trainNo: String(tr.train_no || ''),
-    trainName: String(tr.train_name || ''),
+  const trains = rawList.map((tr) => ({
+    trainNo: String(tr.train_no || tr.trainNumber || tr.number || ''),
+    trainName: String(tr.train_name || tr.trainName || tr.name || ''),
     from: {
-      code: String(tr.from_stn_code || from),
-      departure: String(tr.from_time || '-'),
+      code: String(tr.from_stn_code || tr.fromStationCode || tr.from || from),
+      departure: String(tr.from_time || tr.departureTime || tr.departure || '-'),
     },
     to: {
-      code: String(tr.to_stn_code || to),
-      arrival: String(tr.to_time || '-'),
+      code: String(tr.to_stn_code || tr.toStationCode || tr.to || to),
+      arrival: String(tr.to_time || tr.arrivalTime || tr.arrival || '-'),
     },
-    travelTime: String(tr.travel_time || '-'),
+    travelTime: String(tr.travel_time || tr.duration || tr.travelTime || '-'),
     runningDaysMask: String(tr.running_days || ''),
     runningDays: Array.isArray(tr.runs_on)
       ? tr.runs_on.map((d) => String(d).toUpperCase())
-      : [],
+      : Array.isArray(tr.runningDays)
+        ? tr.runningDays.map((d) => String(d).toUpperCase())
+        : [],
     classes: Array.isArray(tr.classes) ? tr.classes : ['1A', '2A', '3A', 'SL'],
   }));
 
@@ -94,8 +98,9 @@ export function normalizeBetweenResponse(raw, { from, to, date }) {
     success: true,
     source: 'live',
     cached: false,
-    from: String(raw.data.from || from),
-    to: String(raw.data.to || to),
+    provider,
+    from: String(raw?.data?.from || from),
+    to: String(raw?.data?.to || to),
     date: date || null,
     count: trains.length,
     trains,
@@ -169,9 +174,16 @@ export async function onRequestGet(context) {
   const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
 
   try {
-    const upstreamUrl = new URL(`${baseUrl}/between/${encodeURIComponent(from)}/${encodeURIComponent(to)}`);
-    if (ddmmyyyy) {
+    const provider = String(env?.RAILWAY_API_PROVIDER || 'custom').trim().toLowerCase();
+    const pathSegment = provider === 'railradar'
+      ? `/trains/between/${encodeURIComponent(from)}/${encodeURIComponent(to)}`
+      : `/between/${encodeURIComponent(from)}/${encodeURIComponent(to)}`;
+
+    const upstreamUrl = new URL(`${baseUrl}${pathSegment}`);
+    if (ddmmyyyy && provider !== 'railradar') {
       upstreamUrl.searchParams.set('date', ddmmyyyy);
+    } else if (isoDate && provider === 'railradar') {
+      upstreamUrl.searchParams.set('date', isoDate);
     }
 
     const reqHeaders = buildProviderHeaders(env, upstreamUrl.toString());
@@ -187,7 +199,7 @@ export async function onRequestGet(context) {
     }
 
     const raw = await upstreamRes.json();
-    const normalized = normalizeBetweenResponse(raw, { from, to, date: isoDate });
+    const normalized = normalizeBetweenResponse(raw, { from, to, date: isoDate }, env);
     if (!normalized) {
       throw { code: 'INVALID_PROVIDER_RESPONSE', status: 502 };
     }
