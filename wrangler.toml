@@ -2,6 +2,10 @@ name = "railway"
 main = "worker.js"
 compatibility_date = "2026-01-01"
 
+routes = [
+  { pattern = "railway.thekvworld.com", custom_domain = true }
+]
+
 [assets]
 directory = "."
 binding = "ASSETS"
