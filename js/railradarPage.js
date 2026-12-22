@@ -16,12 +16,11 @@ import {
   renderMapCustomizationPanel,
 } from './modules/mapCustomization.js';
 import { buildChevronSvg, renderMapDetailsLegend } from './modules/radarLegend.js';
+import { mountRide3DScene } from './modules/ride3DScene.js';
 import { buildSolarTerminatorGeoJSON } from './modules/solarTerminator.js';
 import { renderTrainInspector } from './modules/trainInspector.js';
 import { getLocalTodayISO } from './utils/date.js';
 import { escapeHtml } from './utils/dom.js';
-
-const THREE_CDN_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 
 let map = null;
 let baseLayerInstance = null;
@@ -41,6 +40,9 @@ let corridorTrains = [...SAMPLE_CORRIDOR_TRAINS];
 let selectedTrainData = null;
 let selectedTrainNo = null;
 let autoFollow = false;
+let showAllHalts = true;
+let autoRefresh = false;
+let autoRefreshTimer = null;
 let uiHidden = false;
 let is3DActive = false;
 let cameraMode = 'chase';
@@ -437,6 +439,42 @@ function plotSelectedTrainRoute(data) {
   renderRadarRings(getOverlayState());
 }
 
+function stopAutoRefreshTimer() {
+  if (autoRefreshTimer) {
+    clearInterval(autoRefreshTimer);
+    autoRefreshTimer = null;
+  }
+}
+
+function startAutoRefreshTimer(rootDoc = document) {
+  stopAutoRefreshTimer();
+  if (!autoRefresh || !selectedTrainNo) return;
+  autoRefreshTimer = setInterval(async () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (!selectedTrainNo || !selectedTrainData) return;
+    const dateVal = rootDoc.getElementById('radar-date-input')?.value || getLocalTodayISO();
+    try {
+      const res = await fetch(
+        `/api/radar?train=${encodeURIComponent(selectedTrainNo)}&date=${encodeURIComponent(dateVal)}&mode=poll&haltsOnly=${showAllHalts ? 'false' : 'true'}`
+      );
+      if (!res.ok) return;
+      const poll = await res.json();
+      if (poll?.success && poll?.live) {
+        selectedTrainData.live = { ...selectedTrainData.live, ...poll.live };
+        selectedTrainData.lastUpdatedAt = poll.lastUpdatedAt || new Date().toISOString();
+        selectedTrainData.exceptions = poll.exceptions ?? selectedTrainData.exceptions;
+        if (Array.isArray(poll.stops) && poll.stops.length > 0) {
+          selectedTrainData.schedule.route = poll.stops;
+        }
+        renderTrainMarkers(rootDoc);
+        renderInspector(rootDoc);
+      }
+    } catch {
+      // silent poll failure — next interval retries
+    }
+  }, 45000);
+}
+
 function renderInspector(rootDoc = document) {
   const host = rootDoc.getElementById('radar-inspector-host');
   if (!host) return;
@@ -445,7 +483,10 @@ function renderInspector(rootDoc = document) {
   renderTrainInspector(host, {
     trainData: selectedTrainData,
     date: dateVal,
+    showAllHalts,
+    autoRefresh,
     onClose: () => {
+      stopAutoRefreshTimer();
       selectedTrainData = null;
       selectedTrainNo = null;
       if (routeLayer && map) {
@@ -458,6 +499,21 @@ function renderInspector(rootDoc = document) {
     },
     onRefresh: () => {
       if (selectedTrainNo) selectAndLoadTrain(selectedTrainNo, dateVal, rootDoc);
+    },
+    onToggleHalts: () => {
+      showAllHalts = !showAllHalts;
+      renderInspector(rootDoc);
+    },
+    onToggleAutoRefresh: () => {
+      autoRefresh = !autoRefresh;
+      if (autoRefresh) {
+        startAutoRefreshTimer(rootDoc);
+        showToast('Live Auto-Refresh enabled (45s)', rootDoc);
+      } else {
+        stopAutoRefreshTimer();
+        showToast('Auto-Refresh paused', rootDoc);
+      }
+      renderInspector(rootDoc);
     },
     onFlyToStation: ({ lat, lng }) => {
       if (map && Number.isFinite(lat) && Number.isFinite(lng)) {
@@ -532,34 +588,44 @@ export async function selectAndLoadTrain(trainNo, date, rootDoc = document) {
   }
 
   try {
-    const [radarRes, schedRes] = await Promise.allSettled([
-      fetch(
-        `/api/radar?train=${encodeURIComponent(cleanTrain)}&date=${encodeURIComponent(cleanDate)}`
-      ).then((r) => r.json()),
-      fetch(
-        `/api/railradar/trainSchedule?number=${encodeURIComponent(cleanTrain)}`
-      ).then((r) => (r.ok ? r.json() : null)),
-    ]);
+    // 1-Call Consolidated Request (saves 75% API quota on RailRadar v1!)
+    const radarRes = await fetch(
+      `/api/radar?train=${encodeURIComponent(cleanTrain)}&date=${encodeURIComponent(cleanDate)}&haltsOnly=false`
+    );
+    const radarPayload = radarRes.ok
+      ? await radarRes.json()
+      : { success: true, source: 'fallback', trainNo: cleanTrain, live: {} };
 
-    const radarPayload =
-      radarRes.status === 'fulfilled'
-        ? radarRes.value
-        : { success: true, source: 'fallback', trainNo: cleanTrain, live: {} };
-    const schedPayload =
-      schedRes.status === 'fulfilled' ? schedRes.value?.data ?? schedRes.value : null;
+    const embeddedStops = Array.isArray(radarPayload?.stops) ? radarPayload.stops : [];
+    const hasRichStops = embeddedStops.some((s) => s.arrival && s.arrival !== '-');
+
+    // Only call /trainSchedule when primary 1-call /api/radar lacks schedule times
+    let schedPayload = null;
+    if (!hasRichStops) {
+      try {
+        const sr = await fetch(
+          `/api/railradar/trainSchedule?number=${encodeURIComponent(cleanTrain)}`
+        );
+        if (sr.ok) {
+          const sj = await sr.json();
+          schedPayload = sj?.data ?? sj;
+        }
+      } catch {
+        schedPayload = null;
+      }
+    }
 
     const trainMeta =
       schedPayload?.train && typeof schedPayload.train === 'object'
         ? schedPayload.train
-        : schedPayload ?? {};
+        : radarPayload?.live?.train ?? schedPayload ?? {};
 
     const matchSample = corridorTrains.find((t) => t.trainNo === cleanTrain);
-    const routeRaw = schedPayload?.route ?? schedPayload?.stations ?? schedPayload?.schedule ?? [];
+    const routeRaw = hasRichStops
+      ? embeddedStops
+      : schedPayload?.route ?? schedPayload?.stations ?? schedPayload?.schedule ?? embeddedStops;
     const geoStopsMap = new Map(
-      (Array.isArray(radarPayload?.stops) ? radarPayload.stops : []).map((st) => [
-        String(st.code || st.stationCode || '').toUpperCase(),
-        st,
-      ])
+      embeddedStops.map((st) => [String(st.code || st.stationCode || '').toUpperCase(), st])
     );
 
     const normalizedRoute = Array.isArray(routeRaw)
@@ -573,9 +639,14 @@ export async function selectAndLoadTrain(trainNo, date, rootDoc = document) {
             name: s.stationName || s.name || geoStop?.name || code,
             arrival: s.arrivalTime || s.arrival || 'Source',
             departure: s.departureTime || s.departure || 'Dest',
+            expectedArrival: s.expectedArrival || geoStop?.expectedArrival || '',
+            expectedDeparture: s.expectedDeparture || geoStop?.expectedDeparture || '',
+            arrivalDelay: Number(s.arrivalDelay ?? geoStop?.arrivalDelay ?? 0),
+            departureDelay: Number(s.departureDelay ?? geoStop?.departureDelay ?? 0),
             distanceKm: Number(s.distanceKm ?? s.distance ?? 0),
             day: Number(s.day ?? 1),
-            platform: String(s.platform ?? '-'),
+            platform: String(s.platform ?? geoStop?.platform ?? '-'),
+            isHalt: s.isHalt !== false,
             lat: Number.isFinite(lat) ? lat : null,
             lng: Number.isFinite(lng) ? lng : null,
           };
@@ -622,6 +693,7 @@ export async function selectAndLoadTrain(trainNo, date, rootDoc = document) {
     renderTrainMarkers(rootDoc);
     renderInspector(rootDoc);
     plotSelectedTrainRoute(selectedTrainData);
+    if (autoRefresh) startAutoRefreshTimer(rootDoc);
   } catch {
     showToast(`Unable to load train ${cleanTrain}`, rootDoc);
   }
@@ -636,244 +708,10 @@ function dispose3DChase() {
 
 async function mount3DChaseScene(stageEl) {
   dispose3DChase();
-  if (!stageEl || typeof window === 'undefined') return;
-
-  let THREE;
-  try {
-    THREE = await import(/* @vite-ignore */ THREE_CDN_URL);
-  } catch {
-    stageEl.innerHTML = `<div style="display:flex;height:100%;align-items:center;justify-content:center;color:#94a3b8;">3D Chase View requires WebGL &amp; Three.js CDN.</div>`;
-    return;
-  }
-
-  let renderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ antialias: true });
-  } catch {
-    stageEl.innerHTML = `<div style="display:flex;height:100%;align-items:center;justify-content:center;color:#94a3b8;">WebGL unavailable in this browser.</div>`;
-    return;
-  }
-
-  const w = stageEl.clientWidth || window.innerWidth || 1280;
-  const h = stageEl.clientHeight || window.innerHeight || 720;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(w, h);
-  stageEl.innerHTML = '';
-  stageEl.appendChild(renderer.domElement);
-
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x9ea8b2);
-  scene.fog = new THREE.FogExp2(0x9ea8b2, 0.0065);
-
-  const camera = new THREE.PerspectiveCamera(48, w / h, 0.1, 350);
-  scene.add(new THREE.HemisphereLight(0xfef3c7, 0x334155, 1.15));
-  const dir = new THREE.DirectionalLight(0xfffbeb, 1.25);
-  dir.position.set(20, 35, 12);
-  scene.add(dir);
-
-  // Ground terrain
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(400, 400),
-    new THREE.MeshLambertMaterial({ color: 0x8d8978 })
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.15;
-  scene.add(ground);
-
-  // Parallel Asphalt Road
-  const road = new THREE.Mesh(
-    new THREE.PlaneGeometry(6.5, 320),
-    new THREE.MeshLambertMaterial({ color: 0x3b4252 })
-  );
-  road.rotation.x = -Math.PI / 2;
-  road.position.set(-22, -0.1, 0);
-  scene.add(road);
-
-  // Ballast Beds & Parallel Multi-Track Corridor (3 parallel lines)
-  const trackOffsets = [-5.2, 0, 5.2];
-  const ballastMat = new THREE.MeshLambertMaterial({ color: 0x5c5b55 });
-  const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8 });
-  const railGeo = new THREE.BoxGeometry(0.11, 0.11, 300);
-  const sleeperGeo = new THREE.BoxGeometry(2.5, 0.08, 0.32);
-  const sleeperMat = new THREE.MeshLambertMaterial({ color: 0x3a3732 });
-  const sleepers = [];
-
-  for (const xOff of trackOffsets) {
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 300), ballastMat);
-    bed.position.set(xOff, -0.06, 0);
-    scene.add(bed);
-
-    const lr = new THREE.Mesh(railGeo, railMat);
-    lr.position.set(xOff - 0.84, 0.06, 0);
-    const rr = new THREE.Mesh(railGeo, railMat);
-    rr.position.set(xOff + 0.84, 0.06, 0);
-    scene.add(lr, rr);
-
-    for (let z = -140; z <= 140; z += 3.5) {
-      const sl = new THREE.Mesh(sleeperGeo, sleeperMat);
-      sl.position.set(xOff, 0.02, z);
-      scene.add(sl);
-      sleepers.push(sl);
-    }
-  }
-
-  // OHE Electrification Masts & Overhead Catenary Wires
-  const mastMat = new THREE.MeshStandardMaterial({ color: 0x64748b });
-  const wireMat = new THREE.LineBasicMaterial({ color: 0x1e293b });
-  for (let z = -120; z <= 120; z += 24) {
-    const mastL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 6.2, 0.22), mastMat);
-    mastL.position.set(-2.9, 3.1, z);
-    const armL = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 0.12), mastMat);
-    armL.position.set(-1.3, 5.4, z);
-    scene.add(mastL, armL);
-  }
-  const wirePts = [new THREE.Vector3(0, 5.35, -150), new THREE.Vector3(0, 5.35, 150)];
-  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(wirePts), wireMat));
-
-  // Concrete Station Platform + Yellow Safety Line + Canopy Roof + Signboard
-  const platform = new THREE.Mesh(
-    new THREE.BoxGeometry(4.2, 0.9, 68),
-    new THREE.MeshLambertMaterial({ color: 0x9ca3af })
-  );
-  platform.position.set(-3.7, 0.45, -10);
-  scene.add(platform);
-
-  const safetyLine = new THREE.Mesh(
-    new THREE.BoxGeometry(0.2, 0.04, 68),
-    new THREE.MeshBasicMaterial({ color: 0xfacc15 })
-  );
-  safetyLine.position.set(-1.7, 0.92, -10);
-  scene.add(safetyLine);
-
-  const canopy = new THREE.Mesh(
-    new THREE.BoxGeometry(4.4, 0.18, 42),
-    new THREE.MeshLambertMaterial({ color: 0x64748b })
-  );
-  canopy.position.set(-3.8, 4.1, -10);
-  scene.add(canopy);
-
-  // Yellow Station Name Signboard via CanvasTexture
-  const stnName =
-    selectedTrainData?.live?.currentStationName ||
-    selectedTrainData?.live?.currentStation ||
-    'PATNA JN';
-  try {
-    const cvs = document.createElement('canvas');
-    cvs.width = 256;
-    cvs.height = 96;
-    const ctx = cvs.getContext('2d');
-    if (ctx) {
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(0, 0, 256, 96);
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 6;
-      ctx.strokeRect(4, 4, 248, 88);
-      ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 34px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(String(stnName).toUpperCase().slice(0, 14), 128, 48);
-      const tex = new THREE.CanvasTexture(cvs);
-      const board = new THREE.Mesh(
-        new THREE.BoxGeometry(3.2, 1.2, 0.16),
-        new THREE.MeshBasicMaterial({ map: tex })
-      );
-      board.position.set(-3.6, 2.35, -34);
-      scene.add(board);
-    }
-  } catch {
-    // ignore canvas texture error in headless envs
-  }
-
-  // Corridor Trees
-  const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5c4033 });
-  const leafMat = new THREE.MeshLambertMaterial({ color: 0x3f6212 });
-  for (let i = 0; i < 18; i += 1) {
-    const tx = i % 2 === 0 ? -15 - (i % 5) * 4 : 14 + (i % 5) * 4;
-    const tz = -110 + i * 13;
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 2.2, 6), trunkMat);
-    trunk.position.set(tx, 1.1, tz);
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(1.4, 7, 7), leafMat);
-    crown.position.set(tx, 3.0, tz);
-    scene.add(trunk, crown);
-  }
-
-  // Dynamic Livery (MEMU white/yellow/blue vs LHB red/silver)
-  const isMemu = /memu|emu|local|passenger/i.test(selectedTrainData?.trainName || '');
-  const primaryColor = isMemu ? 0xe2e8f0 : 0xb91c1c;
-  const stripeColor = isMemu ? 0xfacc15 : 0xe2e8f0;
-
-  const trainGroup = new THREE.Group();
-  const loco = new THREE.Mesh(
-    new THREE.BoxGeometry(2.2, 2.4, 9.5),
-    new THREE.MeshStandardMaterial({ color: primaryColor })
-  );
-  loco.position.set(0, 1.38, -22);
-  trainGroup.add(loco);
-  const locoBand = new THREE.Mesh(
-    new THREE.BoxGeometry(2.24, 0.35, 9.52),
-    new THREE.MeshBasicMaterial({ color: stripeColor })
-  );
-  locoBand.position.set(0, 0.8, -22);
-  trainGroup.add(locoBand);
-
-  for (let i = 0; i < 7; i += 1) {
-    const cz = -11.5 + i * 10.1;
-    const coach = new THREE.Mesh(
-      new THREE.BoxGeometry(2.15, 2.25, 9.6),
-      new THREE.MeshStandardMaterial({ color: primaryColor })
-    );
-    coach.position.set(0, 1.32, cz);
-    trainGroup.add(coach);
-    const band = new THREE.Mesh(
-      new THREE.BoxGeometry(2.19, 0.4, 9.62),
-      new THREE.MeshBasicMaterial({ color: stripeColor })
-    );
-    band.position.set(0, 1.0, cz);
-    trainGroup.add(band);
-  }
-  scene.add(trainGroup);
-
-  let animId = 0;
-  let freeAngle = 0.6;
-  const onResize = () => {
-    const nw = stageEl.clientWidth || window.innerWidth || 1280;
-    const nh = stageEl.clientHeight || window.innerHeight || 720;
-    camera.aspect = nw / nh;
-    camera.updateProjectionMatrix();
-    renderer.setSize(nw, nh);
-  };
-  window.addEventListener('resize', onResize);
-
-  const animate = () => {
-    animId = window.requestAnimationFrame(animate);
-    for (const sl of sleepers) {
-      sl.position.z += 0.45;
-      if (sl.position.z > 120) sl.position.z = -120;
-    }
-    if (cameraMode === 'chase') {
-      camera.position.lerp(new THREE.Vector3(7, 6.5, 22), 0.08);
-      camera.lookAt(0, 1.5, -10);
-    } else if (cameraMode === 'front') {
-      camera.position.lerp(new THREE.Vector3(0, 3.8, -28), 0.08);
-      camera.lookAt(0, 1.5, 0);
-    } else if (cameraMode === 'side') {
-      camera.position.lerp(new THREE.Vector3(24, 5, 4), 0.08);
-      camera.lookAt(0, 1.5, 4);
-    } else {
-      freeAngle += 0.005;
-      camera.position.set(Math.sin(freeAngle) * 26, 9, Math.cos(freeAngle) * 26);
-      camera.lookAt(0, 1.5, 0);
-    }
-    renderer.render(scene, camera);
-  };
-  animate();
-
-  cleanup3D = () => {
-    window.cancelAnimationFrame(animId);
-    window.removeEventListener('resize', onResize);
-    renderer.dispose();
-  };
+  cleanup3D = await mountRide3DScene(stageEl, {
+    trainData: selectedTrainData,
+    getCameraMode: () => cameraMode,
+  });
 }
 
 export function toggle3DMode(enable, rootDoc = document) {

@@ -667,8 +667,140 @@ body {
 }
 
 .insp-footer-sub {
-  font-size: 0.68rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.66rem;
   color: #94a3b8;
+  margin-top: 0.2rem;
+}
+
+.insp-footer-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.insp-delay-pill {
+  display: inline-block;
+  padding: 0.08rem 0.38rem;
+  border-radius: 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.insp-delay-pill--ontime {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+}
+
+.insp-delay-pill--late {
+  background: rgba(239, 68, 68, 0.22);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.48);
+}
+
+.insp-loco-chip {
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.25rem;
+  background: rgba(56, 189, 248, 0.14);
+  color: #38bdf8;
+  font-size: 0.6rem;
+}
+
+.insp-auto-btn {
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(15, 23, 42, 0.85);
+  color: #94a3b8;
+  border-radius: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  padding: 0.25rem 0.4rem;
+  cursor: pointer;
+}
+
+.insp-auto-btn--active {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+}
+
+.insp-halts-toggle {
+  border: none;
+  background: transparent;
+  color: #38bdf8;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  padding: 0;
+}
+
+.insp-exception-banner {
+  border-radius: 0.55rem;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.72rem;
+  margin-bottom: 0.65rem;
+  line-height: 1.4;
+}
+
+.insp-exception-item + .insp-exception-item {
+  margin-top: 0.25rem;
+}
+
+.insp-rail-train {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #2563eb;
+  box-shadow: 0 0 12px rgba(37, 99, 235, 0.9);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.insp-rail-node--pass {
+  width: 6px;
+  height: 6px;
+  background: #64748b;
+}
+
+.insp-time-ontime {
+  color: #34d399;
+  font-size: 0.65rem;
+}
+
+.radar-3d-hud {
+  position: absolute;
+  top: 4.5rem;
+  left: 1rem;
+  z-index: 29;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(0, 229, 255, 0.28);
+  background: rgba(7, 20, 38, 0.78);
+  backdrop-filter: blur(10px);
+  color: #f1f5f9;
+  font-size: 0.74rem;
+  pointer-events: none;
+}
+
+.radar-3d-hud strong {
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  color: #00e5ff;
 }
 
 .insp-refresh-btn {

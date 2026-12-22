@@ -10,13 +10,39 @@ export function setInspectorTab(tab) {
   inspectorTab = tab;
 }
 
+export function formatDelayPill(delayMinutes) {
+  const m = Number(delayMinutes ?? 0);
+  if (!Number.isFinite(m) || m <= 0) return { label: 'ON TIME', cls: 'insp-delay-pill--ontime' };
+  if (m < 60) return { label: `${Math.round(m)}M LATE`, cls: 'insp-delay-pill--late' };
+  const h = Math.floor(m / 60);
+  const rem = Math.round(m % 60);
+  return {
+    label: rem > 0 ? `${h}H ${rem}M LATE` : `${h}H LATE`,
+    cls: 'insp-delay-pill--late',
+  };
+}
+
+export function formatRelativeUpdated(iso) {
+  if (!iso) return '';
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 45) return 'Updated just now';
+  if (diffSec < 3600) return `Updated ${Math.floor(diffSec / 60)}m ago`;
+  return `Updated ${Math.floor(diffSec / 3600)}h ago`;
+}
+
 export function renderTrainInspector(
   container,
   {
     trainData,
     date,
+    showAllHalts = true,
+    autoRefresh = false,
     onClose,
     onRefresh,
+    onToggleHalts,
+    onToggleAutoRefresh,
     onFlyToStation,
     onSelectReturnTrain,
     onOpen3D,
@@ -34,23 +60,43 @@ export function renderTrainInspector(
   container.style.display = '';
   const live = trainData.live ?? {};
   const schedule = trainData.schedule ?? {};
-  const routeStops = Array.isArray(schedule.route) ? schedule.route : [];
+  const allStops = Array.isArray(schedule.route) ? schedule.route : [];
+  const routeStops = showAllHalts
+    ? allStops
+    : allStops.filter((s, i) => i === 0 || i === allStops.length - 1 || s.isHalt !== false);
+
   const runDays = Array.isArray(schedule.runningDays)
     ? schedule.runningDays.map((d) => String(d).slice(0, 3).toLowerCase())
     : [];
 
   const totalDist =
     schedule.distanceKm ??
-    (routeStops.length > 0 ? routeStops[routeStops.length - 1].distanceKm : '-');
+    (allStops.length > 0 ? allStops[allStops.length - 1].distanceKm : '-');
   const duration = schedule.duration || '-';
-  const halts = routeStops.length || schedule.halts || '-';
-  const avgSpeed = schedule.avgSpeed || '-';
+  const halts = allStops.length || schedule.halts || '-';
+  const avgSpeed = schedule.avgSpeed || (live.speedKmh ? `${live.speedKmh} km/h` : '-');
   const maxSpeed = schedule.maxSpeed || '-';
   const returnTrain = schedule.returnTrain || '';
   const currentStn = live.currentStation || schedule.currentStation || 'In Transit';
+  const currentStnLabel = live.currentStationName || currentStn;
   const delayMin = Number(live.delayMinutes ?? 0);
-  const statusMsg =
-    live.statusMessage || (delayMin > 0 ? `Delayed ${delayMin}m` : 'On Time');
+  const delayPill = formatDelayPill(delayMin);
+  const statusVerb = live.isHalt ? 'At' : live.status === 'DEPARTED' ? 'Departed' : 'At';
+  const relUpdated = formatRelativeUpdated(trainData.lastUpdatedAt);
+  const exceptions = Array.isArray(trainData.exceptions) ? trainData.exceptions : [];
+
+  const exceptionBanner =
+    exceptions.length > 0
+      ? `<div class="insp-exception-banner" role="alert">
+          ${exceptions
+            .map((ex) => {
+              const type = String(ex.type || 'ALERT').replace(/_/g, ' ');
+              const msg = ex.message || ex.description || ex.reason || '';
+              return `<div class="insp-exception-item"><strong>${escapeHtml(type)}</strong>${msg ? ` &mdash; ${escapeHtml(msg)}` : ''}</div>`;
+            })
+            .join('')}
+        </div>`
+      : '';
 
   const bodyContent = (() => {
     if (inspectorTab === 'coach') {
@@ -101,6 +147,7 @@ export function renderTrainInspector(
     }
 
     return `
+      ${exceptionBanner}
       <div class="insp-runs-on">
         <span class="insp-runs-lbl">RUNS ON</span>
         <div class="insp-days-row">
@@ -126,7 +173,9 @@ export function renderTrainInspector(
 
       <div class="insp-timeline-hdr">
         <span>ARRIVAL</span>
-        <span>DAY 1 &middot; ${escapeHtml(date || getLocalTodayISO())}</span>
+        <button type="button" class="insp-halts-toggle" id="insp-halts-toggle" title="Toggle all intermediate halts vs major halts">
+          ${showAllHalts ? 'ALL HALTS' : 'MAJOR HALTS'} &middot; ${escapeHtml(date || getLocalTodayISO())}
+        </button>
         <span>DEPARTURE</span>
       </div>
 
@@ -140,6 +189,8 @@ export function renderTrainInspector(
                     stop.code &&
                     currentStn &&
                     stop.code.toUpperCase() === String(currentStn).toUpperCase();
+                  const arrLate = Number(stop.arrivalDelay ?? 0) > 0;
+                  const depLate = Number(stop.departureDelay ?? 0) > 0;
                   return `
                     <button
                       type="button"
@@ -151,11 +202,19 @@ export function renderTrainInspector(
                     >
                       <div class="insp-stop-time">
                         <span class="mono">${escapeHtml(stop.arrival || '-')}</span>
-                        ${stop.expectedArrival ? `<span class="mono insp-time-live">${escapeHtml(stop.expectedArrival)}</span>` : ''}
+                        ${
+                          stop.expectedArrival
+                            ? `<span class="mono ${arrLate ? 'insp-time-live' : 'insp-time-ontime'}">${escapeHtml(stop.expectedArrival)}</span>`
+                            : ''
+                        }
                       </div>
 
                       <div class="insp-rail-track" aria-hidden="true">
-                        <span class="insp-rail-node ${isCurrent ? 'insp-rail-node--current' : ''}"></span>
+                        ${
+                          isCurrent
+                            ? `<span class="insp-rail-train" title="Current Train Position">&#128646;</span>`
+                            : `<span class="insp-rail-node ${stop.isHalt === false ? 'insp-rail-node--pass' : ''}"></span>`
+                        }
                       </div>
 
                       <div class="insp-stop-info">
@@ -169,7 +228,11 @@ export function renderTrainInspector(
 
                       <div class="insp-stop-time" style="text-align:right;">
                         <span class="mono">${escapeHtml(stop.departure || '-')}</span>
-                        ${stop.expectedDeparture ? `<span class="mono insp-time-live">${escapeHtml(stop.expectedDeparture)}</span>` : ''}
+                        ${
+                          stop.expectedDeparture
+                            ? `<span class="mono ${depLate ? 'insp-time-live' : 'insp-time-ontime'}">${escapeHtml(stop.expectedDeparture)}</span>`
+                            : ''
+                        }
                       </div>
                     </button>
                   `;
@@ -204,11 +267,20 @@ export function renderTrainInspector(
       <div class="insp-scroll">${bodyContent}</div>
 
       <div class="insp-footer">
-        <div>
-          <div class="insp-footer-status">At ${escapeHtml(currentStn)} &middot; ${escapeHtml(statusMsg)}</div>
-          <div class="insp-footer-sub">${escapeHtml(trainData.source === 'live' ? 'Live RailRadar Data' : trainData.diagnostic || 'Sample / Fallback Mode')}</div>
+        <div class="insp-footer-meta">
+          <div class="insp-footer-status">${escapeHtml(statusVerb)} ${escapeHtml(currentStnLabel)}</div>
+          <div class="insp-footer-sub">
+            <span class="insp-delay-pill ${delayPill.cls}">${escapeHtml(delayPill.label)}</span>
+            <span>${escapeHtml(trainData.source === 'live' ? (relUpdated || 'Live RailRadar Data') : trainData.diagnostic || 'Sample / Fallback Mode')}</span>
+            ${trainData.locoType ? `<span class="insp-loco-chip mono">${escapeHtml(trainData.locoType)}</span>` : ''}
+          </div>
         </div>
-        <button type="button" class="insp-refresh-btn" id="insp-refresh-btn" title="Refresh Live Status">&#8635;</button>
+        <div style="display:flex;align-items:center;gap:0.35rem;">
+          <button type="button" class="insp-auto-btn ${autoRefresh ? 'insp-auto-btn--active' : ''}" id="insp-auto-btn" title="Auto-refresh every 45s (pauses when tab is hidden)">
+            ${autoRefresh ? 'AUTO' : 'OFF'}
+          </button>
+          <button type="button" class="insp-refresh-btn" id="insp-refresh-btn" title="Refresh Live Status">&#8635;</button>
+        </div>
       </div>
     </div>
   `;
@@ -223,6 +295,8 @@ export function renderTrainInspector(
     if (btn) btn.innerHTML = inspectorCollapsed ? '&rsaquo;' : '&lsaquo;';
   });
   container.querySelector('#insp-refresh-btn')?.addEventListener('click', onRefresh);
+  container.querySelector('#insp-auto-btn')?.addEventListener('click', onToggleAutoRefresh);
+  container.querySelector('#insp-halts-toggle')?.addEventListener('click', onToggleHalts);
   container.querySelector('#insp-open-3d')?.addEventListener('click', onOpen3D);
   container.querySelector('#insp-return-btn')?.addEventListener('click', () => {
     if (returnTrain) onSelectReturnTrain(returnTrain);
@@ -236,8 +310,12 @@ export function renderTrainInspector(
       renderTrainInspector(container, {
         trainData,
         date,
+        showAllHalts,
+        autoRefresh,
         onClose,
         onRefresh,
+        onToggleHalts,
+        onToggleAutoRefresh,
         onFlyToStation,
         onSelectReturnTrain,
         onOpen3D,

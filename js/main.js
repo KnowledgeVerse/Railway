@@ -6,6 +6,7 @@ import {
 } from './modules/coachVisualizer.js';
 import { renderDashboard } from './modules/dashboard.js';
 import { renderDateAvailability } from './modules/dateAvailability.js';
+import { renderExceptionsSummary } from './modules/exceptionsSummary.js';
 import { renderHeader } from './modules/header.js';
 import { renderRakeComposition } from './modules/rakeComposition.js';
 import { renderRadarMapSection } from './modules/radarMap.js';
@@ -61,6 +62,7 @@ export function renderApp(rootDoc = document) {
   const vacantTableEl = rootDoc.getElementById('vacant-table-section');
   const radarEl = rootDoc.getElementById('radar-map-section');
   const routeEl = rootDoc.getElementById('route-timeline-section');
+  const exceptionsEl = rootDoc.getElementById('exceptions-summary-section');
   const plannedEl = rootDoc.getElementById('planned-modules-section');
   const footerEl = rootDoc.getElementById('app-footer');
   const drawerEl = rootDoc.getElementById('berth-drawer-root');
@@ -75,6 +77,7 @@ export function renderApp(rootDoc = document) {
   if (vacantTableEl) renderVacantTable(vacantTableEl, state);
   if (radarEl) renderRadarMapSection(radarEl, state);
   if (routeEl) renderRouteTimeline(routeEl, state);
+  if (exceptionsEl) renderExceptionsSummary(exceptionsEl);
   if (plannedEl) renderPlannedModules(plannedEl, state);
   if (footerEl) renderFooter(footerEl);
   if (drawerEl) renderBerthDetailsDrawer(drawerEl, state);

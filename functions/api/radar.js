@@ -1,7 +1,121 @@
 import { buildProviderHeaders } from './_providerAuth.js';
 
 const RADAR_TTL_SECONDS = 60;
+const ROUTE_TTL_SECONDS = 3600;
 const UPSTREAM_TIMEOUT_MS = 10000;
+
+/**
+ * Decodes a standard Google Encoded Polyline string into [[lng, lat], ...] GeoJSON coordinates.
+ */
+export function decodePolyline(encoded) {
+  if (typeof encoded !== 'string' || encoded.length === 0) return [];
+  const coords = [];
+  let index = 0;
+  let lat = 0;
+  let lng = 0;
+
+  while (index < encoded.length) {
+    let result = 0;
+    let shift = 0;
+    let byte;
+    do {
+      if (index >= encoded.length) return coords;
+      byte = encoded.charCodeAt(index++) - 63;
+      result |= (byte & 0x1f) << shift;
+      shift += 5;
+    } while (byte >= 0x20);
+    const dLat = (result & 1) ? ~(result >> 1) : result >> 1;
+    lat += dLat;
+
+    result = 0;
+    shift = 0;
+    do {
+      if (index >= encoded.length) return coords;
+      byte = encoded.charCodeAt(index++) - 63;
+      result |= (byte & 0x1f) << shift;
+      shift += 5;
+    } while (byte >= 0x20);
+    const dLng = (result & 1) ? ~(result >> 1) : result >> 1;
+    lng += dLng;
+
+    coords.push([Number((lng / 1e5).toFixed(6)), Number((lat / 1e5).toFixed(6))]);
+  }
+  return coords;
+}
+
+function haversineKm(a, b) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(b[1] - a[1]);
+  const dLng = toRad(b[0] - a[0]);
+  const lat1 = toRad(a[1]);
+  const lat2 = toRad(b[1]);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+export function computeCumulativeDistances(coords) {
+  if (!Array.isArray(coords) || coords.length === 0) return [];
+  const cum = [0];
+  for (let i = 1; i < coords.length; i += 1) {
+    cum.push(Number((cum[i - 1] + haversineKm(coords[i - 1], coords[i])).toFixed(3)));
+  }
+  return cum;
+}
+
+function normalizeStopsList(rawStops) {
+  if (!Array.isArray(rawStops)) return [];
+  return rawStops.map((s, idx) => {
+    const lat = Number(s.lat ?? s.latitude ?? s.coordinates?.lat);
+    const lng = Number(s.lng ?? s.lon ?? s.longitude ?? s.coordinates?.lng);
+    const arrDelay = Number(s.arrivalDelay ?? s.delayArrival ?? s.delayMinutes ?? 0);
+    const depDelay = Number(s.departureDelay ?? s.delayDeparture ?? s.delayMinutes ?? 0);
+    return {
+      code: String(s.stationCode || s.code || s.stnCode || '').toUpperCase(),
+      name: String(s.stationName || s.name || s.stnName || s.code || ''),
+      sequence: Number(s.sequence ?? idx + 1),
+      arrival: String(s.scheduledArrival || s.arrivalTime || s.arrival || (idx === 0 ? 'Source' : '-')),
+      departure: String(
+        s.scheduledDeparture || s.departureTime || s.departure || (idx === rawStops.length - 1 ? 'Dest' : '-')
+      ),
+      expectedArrival: s.expectedArrival || s.actualArrival || s.liveArrival || '',
+      expectedDeparture: s.expectedDeparture || s.actualDeparture || s.liveDeparture || '',
+      arrivalDelay: Number.isFinite(arrDelay) ? arrDelay : 0,
+      departureDelay: Number.isFinite(depDelay) ? depDelay : 0,
+      haltMinutes: Number.isFinite(Number(s.haltMinutes)) ? Number(s.haltMinutes) : null,
+      distanceKm: Number(s.distanceKm ?? s.distance ?? 0),
+      day: Number(s.day ?? 1),
+      platform: String(s.platform ?? s.pf ?? '-'),
+      isHalt: s.isHalt !== false && s.stopType !== 'PASS',
+      status: String(s.status || ''),
+      lat: Number.isFinite(lat) && lat !== 0 ? lat : null,
+      lng: Number.isFinite(lng) && lng !== 0 ? lng : null,
+    };
+  });
+}
+
+function buildGeoJsonFromLiveOrRoute(liveRaw, routeRaw, trainNo) {
+  const embeddedGeom = liveRaw?.geometry ?? liveRaw?.routeGeometry ?? null;
+  if (typeof embeddedGeom === 'string' && embeddedGeom.length > 4) {
+    const coords = decodePolyline(embeddedGeom);
+    if (coords.length >= 2) {
+      return {
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: coords },
+        properties: { trainNo, source: 'polyline' },
+      };
+    }
+  } else if (Array.isArray(embeddedGeom?.coordinates) && embeddedGeom.coordinates.length >= 2) {
+    return {
+      type: 'Feature',
+      geometry: embeddedGeom,
+      properties: { trainNo, source: 'live-geometry' },
+    };
+  }
+  return routeRaw?.geojson ?? (routeRaw?.type ? routeRaw : null);
+}
 
 const DEMO_ROUTE_COORDS = {
   '12393': [
@@ -69,6 +183,9 @@ export function normalizeRailRadarLive(liveRaw) {
     statusMessage: String(statusMessage),
     speedKmh: Number.isFinite(Number(loc.speedKmh)) ? Number(loc.speedKmh) : null,
     bearingDegrees: Number.isFinite(Number(loc.bearingDegrees)) ? Number(loc.bearingDegrees) : null,
+    segmentProgress: Number.isFinite(Number(loc.segmentProgress)) ? Number(loc.segmentProgress) : null,
+    isHalt: Boolean(loc.isHalt),
+    status: String(loc.status || liveRaw.status || ''),
     nextStation: liveRaw.nextStation ?? null,
     train: liveRaw.train ?? null,
   };
@@ -77,6 +194,7 @@ export function normalizeRailRadarLive(liveRaw) {
 function buildFallbackRadar(trainNo, date, reason = 'API_UNAVAILABLE', message = '') {
   const pts = DEMO_ROUTE_COORDS[trainNo] ?? DEMO_ROUTE_COORDS['12393'];
   const mid = pts[Math.min(1, pts.length - 1)];
+  const coords = pts.map(([lat, lng]) => [lng, lat]);
   return {
     success: true,
     source: reason === 'DEMO_MODE' ? 'demo' : 'fallback',
@@ -84,6 +202,11 @@ function buildFallbackRadar(trainNo, date, reason = 'API_UNAVAILABLE', message =
     trainNo,
     date,
     diagnostic: message || reason,
+    isLive: false,
+    lastUpdatedAt: new Date().toISOString(),
+    dataSource: 'fallback',
+    exceptions: [],
+    locoType: null,
     live: {
       lat: mid[0],
       lng: mid[1],
@@ -93,6 +216,9 @@ function buildFallbackRadar(trainNo, date, reason = 'API_UNAVAILABLE', message =
       statusMessage: 'On Time (Simulated)',
       speedKmh: null,
       bearingDegrees: null,
+      segmentProgress: null,
+      isHalt: false,
+      status: 'SIMULATED',
       nextStation: null,
     },
     geojson: {
@@ -102,12 +228,13 @@ function buildFallbackRadar(trainNo, date, reason = 'API_UNAVAILABLE', message =
           type: 'Feature',
           geometry: {
             type: 'LineString',
-            coordinates: pts.map(([lat, lng]) => [lng, lat]),
+            coordinates: coords,
           },
           properties: { trainNo },
         },
       ],
     },
+    cumulativeDistances: computeCumulativeDistances(coords),
     stops: [],
     delayReport: null,
   };
@@ -122,6 +249,9 @@ export async function onRequestGet(context) {
   const url = new URL(request.url);
   const trainNo = String(url.searchParams.get('train') || url.searchParams.get('trainNo') || '').trim();
   const date = String(url.searchParams.get('date') || '').trim();
+  const mode = String(url.searchParams.get('mode') || 'full').trim().toLowerCase();
+  const haltsOnlyParam = url.searchParams.get('haltsOnly');
+  const haltsOnly = haltsOnlyParam === 'true';
 
   if (!/^\d{5}$/.test(trainNo)) {
     return jsonResponse(
@@ -130,7 +260,7 @@ export async function onRequestGet(context) {
     );
   }
 
-  const cacheKey = `radar:${trainNo}:${date || 'today'}`;
+  const cacheKey = `radar:${trainNo}:${date || 'today'}:${mode}:${haltsOnly ? 'h1' : 'h0'}`;
   if (env?.RAILWAY_CACHE) {
     try {
       const cached = await env.RAILWAY_CACHE.get(cacheKey, { type: 'json' });
@@ -172,20 +302,37 @@ export async function onRequestGet(context) {
       return r.json();
     };
 
-    const routeEndpoint = `${baseUrl}/trains/${encodeURIComponent(trainNo)}/route?stops=true`;
-    const liveEndpoint = date
-      ? `${baseUrl}/trains/${encodeURIComponent(trainNo)}/live?date=${encodeURIComponent(date)}`
-      : `${baseUrl}/trains/${encodeURIComponent(trainNo)}/live`;
+    const liveQuery =
+      mode === 'poll'
+        ? `haltsOnly=${haltsOnly ? 'true' : 'false'}&includeCoordinates=false${date ? `&date=${encodeURIComponent(date)}` : ''}`
+        : `geometry=true&format=polyline&includeCoordinates=true&haltsOnly=${haltsOnly ? 'true' : 'false'}${date ? `&date=${encodeURIComponent(date)}` : ''}`;
 
-    const [liveRes, routeRes, delayRes] = await Promise.allSettled([
-      fetchJson(liveEndpoint),
-      fetchJson(routeEndpoint),
-      fetchJson(`${baseUrl}/trains/${encodeURIComponent(trainNo)}/delay`),
-    ]);
+    const liveEndpoint = `${baseUrl}/trains/${encodeURIComponent(trainNo)}/live?${liveQuery}`;
+    const liveEnvelope = await fetchJson(liveEndpoint);
+    const liveRaw = liveEnvelope?.data ?? liveEnvelope;
 
-    const liveRaw = liveRes.status === 'fulfilled' ? liveRes.value?.data ?? liveRes.value : null;
-    const routeRaw = routeRes.status === 'fulfilled' ? routeRes.value?.data ?? routeRes.value : null;
-    const delayRaw = delayRes.status === 'fulfilled' ? delayRes.value?.data ?? delayRes.value : null;
+    let routeRaw = null;
+    let delayRaw = null;
+
+    const hasEmbeddedGeom =
+      Boolean(liveRaw?.geometry) ||
+      Boolean(liveRaw?.routeGeometry);
+    const rawStopsCandidate =
+      liveRaw?.route ?? liveRaw?.stops ?? liveRaw?.stations ?? liveRaw?.timetable ?? null;
+    const hasEmbeddedStops = Array.isArray(rawStopsCandidate) && rawStopsCandidate.length > 0;
+
+    // Only call /route?stops=true when not polling and primary /live lacks embedded geometry or stops
+    // (Saves 75% API quota on real RailRadar v1 while remaining compatible with minimal endpoints.)
+    if (mode !== 'poll' && (!hasEmbeddedGeom || !hasEmbeddedStops)) {
+      const routeEndpoint = `${baseUrl}/trains/${encodeURIComponent(trainNo)}/route?stops=true`;
+      const routeEnvelope = await fetchJson(routeEndpoint);
+      routeRaw = routeEnvelope?.data ?? routeEnvelope;
+    }
+
+    if (mode !== 'poll' && url.searchParams.get('includeDelay') === 'true') {
+      const delayEnvelope = await fetchJson(`${baseUrl}/trains/${encodeURIComponent(trainNo)}/delay`);
+      delayRaw = delayEnvelope?.data ?? delayEnvelope;
+    }
 
     if (!liveRaw && !routeRaw) {
       const diag =
@@ -193,7 +340,9 @@ export async function onRequestGet(context) {
           ? 'API key rejected (401/403) — check RAILWAY_API_KEY in Cloudflare Settings'
           : lastStatus === 429
             ? 'RailRadar quota/rate limit reached (429)'
-            : `Upstream returned no data (${lastStatus || 'network'})`;
+            : lastStatus === 404
+              ? `Train ${trainNo} not found on RailRadar (404)`
+              : `Upstream returned no data (${lastStatus || 'network'})`;
       return jsonResponse(buildFallbackRadar(trainNo, date, 'API_UNAVAILABLE', diag));
     }
 
@@ -206,25 +355,44 @@ export async function onRequestGet(context) {
       statusMessage: 'Status unavailable',
       speedKmh: null,
       bearingDegrees: null,
+      segmentProgress: null,
+      isHalt: false,
+      status: '',
       nextStation: null,
     };
 
-    const geojson = routeRaw?.geojson ?? (routeRaw?.type ? routeRaw : null);
-    const stops =
+    const geojson = mode === 'poll' ? null : buildGeoJsonFromLiveOrRoute(liveRaw, routeRaw, trainNo);
+    const lineCoords =
+      geojson?.geometry?.type === 'LineString'
+        ? geojson.geometry.coordinates
+        : geojson?.features?.[0]?.geometry?.coordinates ?? [];
+
+    const routeStops =
       Array.isArray(routeRaw?.properties?.stops)
         ? routeRaw.properties.stops
         : Array.isArray(geojson?.properties?.stops)
           ? geojson.properties.stops
           : [];
+    const stops = hasEmbeddedStops
+      ? normalizeStopsList(rawStopsCandidate)
+      : normalizeStopsList(routeStops);
 
+    const exceptions = Array.isArray(liveRaw?.exceptions) ? liveRaw.exceptions : [];
     const payload = {
       success: true,
       source: 'live',
       cached: false,
+      mode,
       trainNo,
       date,
+      isLive: Boolean(liveRaw?.isLive ?? (normalizedLive.lat !== null)),
+      lastUpdatedAt: liveRaw?.lastUpdatedAt || liveRaw?.updatedAt || new Date().toISOString(),
+      dataSource: liveRaw?.dataSource || 'railradar-v1',
+      locoType: liveRaw?.locoType || liveRaw?.loco?.type || liveRaw?.locomotive || null,
+      exceptions,
       live: normalizedLive,
       geojson,
+      cumulativeDistances: lineCoords.length >= 2 ? computeCumulativeDistances(lineCoords) : [],
       stops,
       delayReport: delayRaw ?? null,
     };
@@ -232,7 +400,7 @@ export async function onRequestGet(context) {
     if (env?.RAILWAY_CACHE) {
       try {
         await env.RAILWAY_CACHE.put(cacheKey, JSON.stringify(payload), {
-          expirationTtl: RADAR_TTL_SECONDS,
+          expirationTtl: mode === 'poll' ? RADAR_TTL_SECONDS : Math.min(RADAR_TTL_SECONDS, ROUTE_TTL_SECONDS),
         });
       } catch {
         // ignore cache write error
